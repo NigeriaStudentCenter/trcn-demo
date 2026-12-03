@@ -346,3 +346,14 @@ body.lite .tilt { transform: none !important; }
 .c2-person.speaking .c2-av { box-shadow: 0 0 0 3px var(--green), 0 0 18px var(--green); }
 @media (max-width: 640px) { .class2d { padding: 10px; gap: 8px; } .c2-av { width: 34px; height: 34px; font-size: 12px; } .c2-person.adult .c2-av { width: 40px; height: 40px; } }
 .stage3d:has(.class2d) .scene-title { display: none; }
+
+/* ---------- Course switch (Teaching / Leadership) ---------- */
+.track-switch { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-left: .5rem; }
+.track-switch a { padding: .35rem .8rem; border-radius: 999px; font-size: .85rem; font-weight: 700; color: var(--muted); }
+.track-switch a:hover { text-decoration: none; color: var(--text); }
+.track-switch a[aria-current="true"] { background: var(--gold); color: #04140e; }
+.track-promo { display: block; margin-top: 1.2rem; border-left: 4px solid var(--gold); }
+.track-promo:hover { text-decoration: none; }
+body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--gold), #fb923c); -webkit-background-clip: text; background-clip: text; }
+.mainnav a.nav-track { display: none; }
+@media (max-width: 980px) { .track-switch { display: none; } .mainnav a.nav-track { display: block; border-top: 1px solid var(--line); border-radius: 0; } }

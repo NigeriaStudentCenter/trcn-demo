@@ -8,14 +8,35 @@ import { askTutor, feedback, gradeQuiz, aiOnline } from "./ai.js";
 
 const CFG = window.TRCN_CONFIG || {};
 const STAGES = ["Beginner", "Proficient", "Mentor", "Distinguished"];
+const LEAD_STAGE_BLURB = {
+  Beginner: "Core leadership duties, with appropriate guidance",
+  Proficient: "Works independently and achieves agreed outcomes",
+  Mentor: "Coaches and develops colleagues and other leaders",
+  Distinguished: "Innovative leadership with impact beyond the school"
+};
 const STAGE_BLURB = {
   Beginner: "New to the standard: shows it in their own classroom",
   Proficient: "Secure, consistent practice with evidence of impact",
   Mentor: "Supports, trains and guides colleagues",
   Distinguished: "Leads at school, state or national level"
 };
-const DOMAIN_ACCENT = ["#34d399", "#38bdf8", "#fbbf24", "#c084fc"];
-const DOMAIN_ICON = ["📘", "🧑🏾‍🏫", "⚖️", "🎓"];
+const DOMAIN_ACCENT = ["#34d399", "#38bdf8", "#fbbf24", "#c084fc", "#fb7185"];
+const DOMAIN_ICON = ["📘", "🧑🏾‍🏫", "⚖️", "🎓", "🌱"];
+const LEAD_ICON = ["🚀", "📚", "⚙️", "🤝", "🌱"];
+const NUM_WORD = ["zero", "one", "two", "three", "four", "five", "six"];
+// Two courses share the platform: Teaching standards (ids "1.1") and School Leadership (ids "L1.1").
+const TRACKS = {
+  teaching: { url: () => CFG.dataUrl || "content/modules.json", label: "Teaching",
+    eyebrow: "TRCN Professional Standards · 2026 edition", h1: "Grow as a teacher, <span>standard by standard.</span>",
+    who: "Nigerian teachers", std: "TRCN Professional Standards for the Teaching Profession" },
+  leadership: { url: () => CFG.leadershipUrl || "content/leadership.json", label: "Leadership",
+    eyebrow: "TRCN School Leadership Standards · 2026 edition", h1: "Grow as a school leader, <span>standard by standard.</span>",
+    who: "head teachers, principals and aspiring school leaders", std: "TRCN Professional Standards for School Leadership" },
+};
+const trackOf = id => /^L/i.test(id || "") ? "leadership" : "teaching";
+let TRACK = (() => { try { return localStorage.getItem("trcn-track") === "leadership" ? "leadership" : "teaching"; } catch { return "teaching"; } })();
+const DATAS = {};
+const domainIcon = i => (TRACK === "leadership" ? LEAD_ICON : DOMAIN_ICON)[i] || "";
 const LANGS = { ha: "Hausa", yo: "Yoruba", ig: "Igbo" };
 const SEC_ICONS = ["", "🎯", "✅", "📖", "🇳🇬", "🛠️", "🎬", "🧾", "🧠", "✍️"];
 
@@ -47,19 +68,20 @@ function domainProgress(d) {
 function viewHome() {
   setNav("home"); bg.setMode("hero");
   const total = DATA.domains.reduce((n, d) => n + d.modules.length, 0);
+  const T = TRACKS[TRACK], other = TRACK === "teaching" ? "leadership" : "teaching", nd = DATA.domains.length;
   app.innerHTML = `
   <section class="hero"><div class="wrap hero-inner">
     <div>
-      <span class="eyebrow">TRCN Professional Standards · 2026 edition</span>
-      <h1>Grow as a teacher, <span>standard by standard.</span></h1>
-      <p class="lead">An interactive CPD course for Nigerian teachers: ${total} modules across the four domains of the TRCN Professional Standards, with video simulations, an Online Tutor, and an assessor sign-off for every standard.</p>
+      <span class="eyebrow">${T.eyebrow}</span>
+      <h1>${T.h1}</h1>
+      <p class="lead">An interactive CPD course for ${T.who}: ${total} modules across the ${NUM_WORD[nd] || nd} domains of the ${T.std}, with video simulations, an Online Tutor, and an assessor sign-off for every standard.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="#/domains">Start the course →</a>
         <a class="btn" href="#/dashboard">Set up my profile</a>
       </div>
       <div class="stats">
         <div class="stat"><b>${total}</b><span>modules</span></div>
-        <div class="stat"><b>4</b><span>domains</span></div>
+        <div class="stat"><b>${nd}</b><span>domains</span></div>
         <div class="stat"><b>4</b><span>career stages</span></div>
         <div class="stat"><b>4</b><span>languages</span></div>
       </div>
@@ -68,14 +90,15 @@ function viewHome() {
       <h3>Choose your career stage</h3>
       <p class="muted small">Every module adapts its outcomes, activities and evidence to the stage you are working towards.</p>
       <div class="stage-ladder">
-        ${STAGES.map(s => `<div class="rung" data-stage="${s}" style="cursor:pointer"><i style="color:var(--c);background:var(--c)"></i><div><b>${s}</b><small>${STAGE_BLURB[s]}</small></div></div>`).join("")}
+        ${STAGES.map(s => `<div class="rung" data-stage="${s}" style="cursor:pointer"><i style="color:var(--c);background:var(--c)"></i><div><b>${s}</b><small>${(TRACK === "leadership" ? LEAD_STAGE_BLURB : STAGE_BLURB)[s]}</small></div></div>`).join("")}
       </div>
     </div>
   </div></section>
 
   <section class="section"><div class="wrap">
-    <div class="section-head reveal"><div><h2>Four domains, one professional journey</h2><p class="muted">Each domain is a set of modules, one for each TRCN standard.</p></div><a class="btn" href="#/domains">See all modules</a></div>
+    <div class="section-head reveal"><div><h2>${(NUM_WORD[nd] || String(nd)).replace(/^./, c => c.toUpperCase())} domains, one professional journey</h2><p class="muted">Each domain is a set of modules, one for each TRCN standard.</p></div><a class="btn" href="#/domains">See all modules</a></div>
     <div class="grid grid-4">${DATA.domains.map(domainCard).join("")}</div>
+    <a class="card track-promo reveal" href="#/track/${other}"><span class="eyebrow">Also on this site</span><h3>${other === "leadership" ? "School Leadership Standards CPD" : "Teaching Standards CPD"} →</h3><p class="muted small">${other === "leadership" ? "33 modules for head teachers, principals and aspiring leaders, across the five TRCN school leadership domains." : "72 modules for classroom teachers, across the four domains of the TRCN teaching standards."}</p></a>
   </div></section>
 
   <section class="section"><div class="wrap">
@@ -100,7 +123,7 @@ function domainCard(d, i) {
   return `<a class="card tilt domain-card reveal" style="--accent:${DOMAIN_ACCENT[i]}" href="#/domain/${d.n}">
     <div class="glow"></div>
     <div class="lift"><span class="num">${d.n}</span><h3>${esc(d.name)}</h3><p class="muted small">${d.modules.length} modules · ${d.subthemes.length} sub-themes</p></div>
-    <div class="meta"><span>${DOMAIN_ICON[i] || ""} ${p}% complete</span><span>→</span></div>
+    <div class="meta"><span>${domainIcon(i)} ${p}% complete</span><span>→</span></div>
     <div class="progress" style="margin-top:.6rem"><i style="width:${p}%"></i></div>
   </a>`;
 }
@@ -332,13 +355,13 @@ function bindVideo(m) {
     title.textContent = `Scene ${s.n}: ${s.title}`;
     $(".pause-overlay", stageEl)?.remove();
     if (st.kind === "title") {
-      classroom.setScene(s, s.n);
+      classroom?.setScene(s, s.n);
       typeText({ prefix: `<em>` }, st.text || s.title); say(st.text || s.title);
     } else if (st.kind === "line") {
-      classroom.speak(st.who || null);
+      classroom?.speak(st.who || null);
       typeText({ prefix: st.who ? `<b>${esc(st.who)}:</b> ` : "<em>" }, st.text); say(st.text);
     } else {
-      classroom.speak(null); playing = false; playBtn.textContent = "▶ Play";
+      classroom?.speak(null); playing = false; playBtn.textContent = "▶ Play";
       pauseCard(st.pause);
       return;
     }
@@ -468,7 +491,7 @@ function secSignoff(m, stage) {
     </div>
     <div class="signoff" id="signoffSheet">
       <div class="so-head"><div><h2 style="margin:0">Assessor sign-off: Module ${m.id}</h2>
-        <p style="margin:.2rem 0 0"><b>TRCN Professional Standards CPD</b> · Domain ${m.domain}: ${esc(DATA.domains.find(d => d.n === m.domain)?.name)}</p>
+        <p style="margin:.2rem 0 0"><b>${esc(DATA.title || "TRCN Professional Standards CPD")}</b> · Domain ${m.domain}: ${esc(DATA.domains.find(d => d.n === m.domain)?.name)}</p>
         <p style="margin:.2rem 0 0"><b>${esc(m.standard || m.title)}</b></p></div>
         <div class="seal">TRCN<br>CPD<br>2026</div></div>
       <table><tbody>
@@ -590,8 +613,13 @@ function viewDashboard() {
 
 function viewAbout() {
   setNav("about"); bg.setMode("calm");
-  app.innerHTML = `<div class="wrap page-head" style="max-width:820px"><h1>About this course</h1>
-  <div class="md">${md(`This CPD course covers every standard in the **TRCN Professional Standards for Teachers (2026)**, across four domains: Professional Knowledge, Professional Practice, Professional Conduct, and Professional Membership Obligations.
+  app.innerHTML = `<div class="wrap page-head" style="max-width:820px"><h1>About these courses</h1>
+  <div class="md">${md(`This site hosts two CPD courses, each covering every standard in a TRCN 2026 standards document:
+
+- **Teaching Standards CPD**: 72 modules across the four domains of the *Professional Standards for the Teaching Profession*: Professional Knowledge, Professional Practice, Professional Conduct, and Professional Membership Obligations.
+- **School Leadership Standards CPD**: 33 modules (numbered L1.1 to L5.5) across the five domains of the *Professional Standards for School Leadership*: Promote School Improvement and Innovation, Lead Learning and Teaching, Enhance School Operations, The School as the Community's Learning Hub, and Advance Lifelong Learning.
+
+Use the **Teaching / Leadership** switch at the top to move between them. Your progress in each is saved separately.
 
 ### How it is assessed
 Each module ends with an **assessor sign-off**. Complete the activities for your career stage and every stage below it, record your evidence, pass the knowledge check (80%), then ask a qualified assessor to review your evidence and sign. Outcomes are *Met at stage claimed*, *Met at a different stage*, or *Not yet met*.
@@ -635,8 +663,32 @@ function initTutor() {
 }
 
 // ---------- routing ----------
+async function loadTrack(t) {
+  if (!DATAS[t]) {
+    const r = await fetch(TRACKS[t].url(), { cache: "no-cache" });
+    if (r.status === 404) {
+      bg.setMode("hero"); DATA = null;
+      app.innerHTML = `<section class="hero"><div class="wrap"><span class="eyebrow">Coming soon</span><h1>${TRACKS[t].label} <span>CPD</span></h1><p class="lead">This course is being prepared. Please check back shortly.</p>${t !== "teaching" ? `<p><a class="btn" href="#/track/teaching">Go to the Teaching course</a></p>` : ""}</div></section>`;
+      return false;
+    }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    DATAS[t] = await r.json();
+  }
+  TRACK = t; DATA = DATAS[t];
+  try { localStorage.setItem("trcn-track", t); } catch {}
+  document.body.classList.toggle("track-leadership", t === "leadership");
+  $$("#trackSwitch a").forEach(a => a.setAttribute("aria-current", a.dataset.track === t ? "true" : "false"));
+  return true;
+}
 function syncStage() { $("#stageSelect").value = store.stage(); }
-function route() {
+function route() { routeAsync().catch(e => { app.innerHTML = `<div class="wrap page-head"><h1>Couldn't load the course</h1><p class="muted">${esc(e.message)}</p></div>`; }); }
+async function routeAsync() {
+  const hh = location.hash.replace(/^#/, "") || "/";
+  const [, ta, tb] = hh.split("/");
+  if (ta === "track" && TRACKS[tb]) { if (await loadTrack(tb)) location.hash = "#/domains"; return; }
+  if (ta === "module" && tb && trackOf(tb) !== TRACK && !(await loadTrack(trackOf(tb)))) return;
+  if (!DATA) await loadTrack(TRACK);
+  if (!DATA) return;
   if (classroom && !location.hash.startsWith("#/module/")) { classroom.dispose(); classroom = null; }
   const h = location.hash.replace(/^#/, "") || "/";
   const [, a, b] = h.split("/");
@@ -704,18 +756,7 @@ async function boot() {
   $("#mainnav").onclick = () => $("#mainnav").classList.remove("open");
   if (CFG.site === "demo") {
     const b = $("#demoBanner"); b.hidden = false;
-    b.innerHTML = `Demo · one full module from each domain. The complete 72-module course is at <a href="${esc(CFG.fullCourseUrl)}">${esc(CFG.fullCourseUrl.replace(/^https?:\/\//, ""))}</a>`;
-  }
-  try {
-    const r = await fetch(CFG.dataUrl || "content/modules.json", { cache: "no-cache" });
-    if (r.status === 404) {
-      bg.setMode("hero");
-      app.innerHTML = `<section class="hero"><div class="wrap"><span class="eyebrow">Coming soon</span><h1>TRCN Professional Standards <span>CPD</span></h1><p class="lead">The course is being prepared. Please check back shortly.</p></div></section>`;
-      return;
-    }
-    DATA = await r.json();
-  } catch (e) {
-    app.innerHTML = `<div class="wrap page-head"><h1>Couldn't load the course</h1><p class="muted">${esc(e.message)}</p></div>`; return;
+    b.innerHTML = `Demo · sample modules from the Teaching and School Leadership courses. The complete courses are at <a href="${esc(CFG.fullCourseUrl)}">${esc(CFG.fullCourseUrl.replace(/^https?:\/\//, ""))}</a>`;
   }
   initTutor();
   // in-page section links shouldn't trigger routing
