@@ -52,7 +52,7 @@ function viewHome() {
     <div>
       <span class="eyebrow">TRCN Professional Standards · 2026 edition</span>
       <h1>Grow as a teacher, <span>standard by standard.</span></h1>
-      <p class="lead">An interactive CPD course for Nigerian teachers: ${total} modules across the four domains of the TRCN Professional Standards, with video simulations, an AI tutor, and an assessor sign-off for every standard.</p>
+      <p class="lead">An interactive CPD course for Nigerian teachers: ${total} modules across the four domains of the TRCN Professional Standards, with video simulations, an Online Tutor, and an assessor sign-off for every standard.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="#/domains">Start the course →</a>
         <a class="btn" href="#/dashboard">Set up my profile</a>
@@ -86,7 +86,7 @@ function viewHome() {
         ["🇳🇬", "Nigerian examples", "Real classroom situations from Kano to Lagos, Enugu to Maiduguri: large classes, multigrade schools, and more."],
         ["🛠️", "Practical activities", "Tasks you do in your own classroom, with space to record evidence as you go."],
         ["🎬", "3D video simulations", "Step into a 3D classroom, follow the script, and stop at pause points to answer and compare with a model response."],
-        ["🧠", "Knowledge check + AI tutor", "Answer the questions, get feedback, and ask the AI tutor anything about the module."],
+        ["🧠", "Knowledge check + Online Tutor", "Answer the questions, get feedback, and ask the Online Tutor anything about the module."],
         ["✍️", "Assessor sign-off", "A printable sign-off sheet, pre-filled from your work, for your assessor to sign."]
       ].map(([i, t, d]) => `<div class="card feature reveal"><div class="ico">${i}</div><div><h3>${t}</h3><p class="muted small">${d}</p></div></div>`).join("")}
     </div>
@@ -599,7 +599,7 @@ Each module ends with an **assessor sign-off**. Complete the activities for your
 ### Languages
 The English text is the master edition. Each module includes a draft glossary in **Hausa, Yoruba and Igbo** for the language panels; terms marked “panel to agree” are awaiting panel decisions. Full translations will follow panel review, back-translation and piloting.
 
-### The AI tutor
+### The Online Tutor
 The tutor answers questions about the module you are studying and gives feedback on your answers. ${aiOnline() ? "It is connected to an AI service." : "It is currently in **offline mode**: it searches the course text and gives keyword-based feedback. Full AI will be switched on by the course team."} Always use your own professional judgement; the AI can make mistakes.
 
 ### Your data

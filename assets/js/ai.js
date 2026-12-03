@@ -1,4 +1,4 @@
-// AI tutor client. Uses the Cloudflare Worker when TRCN_CONFIG.aiEndpoint is set;
+// Online Tutor client. Uses the Cloudflare Worker when TRCN_CONFIG.aiEndpoint is set;
 // otherwise falls back to an offline helper that searches the course text.
 const STOP = new Set("a an the and or of to in on for with is are was were be been it this that these those as at by from what why how when who which do does did can could should would your you i we they he she my our their his her its not no yes if then than so into about".split(" "));
 
