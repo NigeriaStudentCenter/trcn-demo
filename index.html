@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRCN Professional Standards CPD</title>
+<meta name="description" content="Interactive CPD course on the TRCN Professional Standards for Teachers (2026): 72 modules, four career stages, video simulations, AI tutor and assessor sign-off.">
+<meta name="theme-color" content="#04140e">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<meta name="theme-color" content="#04140e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/main.css">
+<script src="config.js"></script>
+</head>
+<body>
+<canvas id="bg3d" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="topbar" id="topbar">
+  <a class="brand" href="#/">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs><path d="M20 3 36 12v16L20 37 4 28V12z" fill="url(#bm)"/><path d="M13 16h14M20 16v13" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><circle cx="29" cy="27" r="3.2" fill="#fbbf24"/></svg>
+    </span>
+    <span class="brand-text"><strong>TRCN CPD</strong><small>Professional Standards 2026</small></span>
+  </a>
+  <nav class="mainnav" id="mainnav">
+    <a href="#/" data-nav="home">Home</a>
+    <a href="#/domains" data-nav="domains">Course</a>
+    <a href="#/dashboard" data-nav="dashboard">My progress</a>
+    <a href="#/about" data-nav="about">About</a>
+  </nav>
+  <div class="topbar-tools">
+    <label class="stage-pill" title="Career stage you are working towards">
+      <span>Stage</span>
+      <select id="stageSelect">
+        <option>Beginner</option><option>Proficient</option><option>Mentor</option><option>Distinguished</option>
+      </select>
+    </label>
+    <button class="icon-btn lite-btn" id="liteBtn" aria-pressed="false" aria-label="Lite mode">⚡</button>
+    <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+  </div>
+</header>
+
+<div class="demo-banner" id="demoBanner" hidden></div>
+
+<main id="app" tabindex="-1"><div class="boot"><div class="boot-ring"></div><p>Loading course…</p></div></main>
+
+<button class="tutor-fab" id="tutorFab" aria-label="Open AI tutor">
+  <span class="fab-orb"></span><span>AI Tutor</span>
+</button>
+<aside class="tutor" id="tutor" aria-label="AI tutor" hidden>
+  <header>
+    <div><strong>AI Tutor</strong><small id="tutorMode">Offline demo mode</small></div>
+    <button class="icon-btn" id="tutorClose" aria-label="Close">✕</button>
+  </header>
+  <div class="tutor-log" id="tutorLog"></div>
+  <form class="tutor-form" id="tutorForm">
+    <textarea id="tutorInput" rows="2" placeholder="Ask about this module, a standard, or your evidence…"></textarea>
+    <button class="btn btn-primary" type="submit">Send</button>
+  </form>
+</aside>
+
+<footer class="sitefoot">
+  <p>TRCN Professional Standards CPD · Built for Nigerian teachers · English master edition, with Hausa, Yoruba and Igbo glossaries for the language panels</p>
+  <p class="muted">Stage expectations are close paraphrases of the TRCN 2026 web edition; check sign-off wording against the official PDF before printing.</p>
+</footer>
+
+<script type="module" src="assets/js/app.js"></script>
+</body>
+</html>

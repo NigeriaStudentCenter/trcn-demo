@@ -1,0 +1,15 @@
+{
+  "name": "TRCN Professional Standards CPD",
+  "short_name": "TRCN Demo",
+  "description": "Interactive CPD on the TRCN Professional Standards for Teachers (2026): 72 modules, four career stages, classroom simulations and assessor sign-off.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#04140e",
+  "theme_color": "#04140e",
+  "icons": [
+    { "src": "assets/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/img/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
