@@ -4,5 +4,5 @@ window.TRCN_CONFIG = {
   leadershipUrl: "content/leadership-demo.json",
   fullCourseUrl: "https://trcncpd.com",
   demoUrl: "https://trcn.bsoedu.org",
-  aiEndpoint: ""
+  aiEndpoint: "https://trcn-ai-tutor.john-180.workers.dev"
 };
