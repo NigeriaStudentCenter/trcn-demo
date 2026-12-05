@@ -4,6 +4,7 @@ import { store } from "./store.js";
 import { tiltAll } from "./tilt.js";
 import { createClassroom2D } from "./classroom2d.js";
 import { lite } from "./lite.js";
+import { preHowto, mountAll } from "./howto.js";
 import { askTutor, feedback, gradeQuiz, aiOnline } from "./ai.js";
 
 const CFG = window.TRCN_CONFIG || {};
@@ -45,7 +46,7 @@ const app = document.getElementById("app");
 
 // ---------- helpers ----------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const md = s => DOMPurify.sanitize(marked.parse(s || ""));
+const md = s => DOMPurify.sanitize(marked.parse(preHowto(s)));
 const stageIdx = s => STAGES.indexOf(s);
 const upTo = s => STAGES.slice(0, stageIdx(s) + 1);
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -743,6 +744,9 @@ function registerSW() {
   if (!("serviceWorker" in navigator) || location.protocol === "file:" || /^(localhost|127\.)/.test(location.hostname) && !location.search.includes("sw")) return;
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+// Mount how-to animations whenever new content is rendered.
+new MutationObserver(() => mountAll(app)).observe(app, { childList: true, subtree: true });
 
 async function boot() {
   let bgMode = "hero";

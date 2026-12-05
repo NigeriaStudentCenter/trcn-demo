@@ -1,7 +1,7 @@
 // Offline support. App shell is cached on install; course content is
 // stale-while-revalidate so learners can keep studying without a connection.
 // Bump VERSION whenever shell files change.
-const VERSION = "trcn-v7";
+const VERSION = "trcn-v8";
 const SHELL = [
   "./",
   "index.html",
@@ -14,6 +14,7 @@ const SHELL = [
   "assets/js/tilt.js",
   "assets/js/lite.js",
   "assets/js/classroom2d.js",
+  "assets/js/howto.js",
   "assets/vendor/marked.esm.js",
   "assets/vendor/purify.es.mjs",
   "assets/img/favicon.svg",
