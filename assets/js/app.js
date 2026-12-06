@@ -6,6 +6,7 @@ import { createClassroom2D } from "./classroom2d.js";
 import { lite } from "./lite.js";
 import { preHowto, mountAll } from "./howto.js";
 import { askTutor, feedback, gradeQuiz, aiOnline } from "./ai.js";
+import { lms } from "./lms.js";
 
 const CFG = window.TRCN_CONFIG || {};
 const STAGES = ["Beginner", "Proficient", "Mentor", "Distinguished"];
@@ -667,7 +668,7 @@ function initTutor() {
 // ---------- SKE course (session-based, third course) ----------
 let SKE = null;
 const skeDone = () => { try { return new Set(JSON.parse(localStorage.getItem("trcn-ske-done")) || []); } catch { return new Set(); } };
-const skeSetDone = (id, on) => { const d = skeDone(); on ? d.add(id) : d.delete(id); try { localStorage.setItem("trcn-ske-done", JSON.stringify([...d])); } catch {} };
+const skeSetDone = (id, on) => { const d = skeDone(); on ? d.add(id) : d.delete(id); try { localStorage.setItem("trcn-ske-done", JSON.stringify([...d])); } catch {} window.dispatchEvent(new CustomEvent("trcn:ske")); };
 async function loadSke() {
   if (SKE) return true;
   const r = await fetch(CFG.skeUrl || "content/ske.json", { cache: "no-cache" });
@@ -751,6 +752,7 @@ function route() { routeAsync().catch(e => { app.innerHTML = `<div class="wrap p
 async function routeAsync() {
   const hh = location.hash.replace(/^#/, "") || "/";
   const [, ta, tb] = hh.split("/");
+  if (lms.route(ta, tb)) { if (classroom) { classroom.dispose(); classroom = null; } return; }
   if (ta === "ske" || (ta === "track" && tb === "ske")) {
     if (classroom) { classroom.dispose(); classroom = null; }
     if (!(await loadSke())) return;
@@ -826,6 +828,7 @@ async function boot() {
   registerSW();
   startBg().then(b => { bg = b; b.setMode(bgMode); });
   syncStage();
+  lms.init({ app, esc, $, $$, setNav, bg: { setMode: m => bg.setMode(m) } }).then(() => { if (/^#\/(programmes?|account|certificate)/.test(location.hash)) route(); });
   $("#stageSelect").onchange = e => { store.setStage(e.target.value); route(); };
   $("#menuBtn").onclick = () => $("#mainnav").classList.toggle("open");
   $("#mainnav").onclick = () => $("#mainnav").classList.remove("open");

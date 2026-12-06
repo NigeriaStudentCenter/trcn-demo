@@ -1,0 +1,492 @@
+// Learner accounts, TRCN MCPD programmes, certificates and the provider admin dashboard.
+// Talks to the Cloudflare Worker (TRCN_CONFIG.aiEndpoint). Progress still lives in the browser first,
+// and is copied to the learner's account when they are signed in, so it follows them across devices.
+import qrcode from "../vendor/qrcode.esm.js";
+import { store } from "./store.js";
+
+const CFG = window.TRCN_CONFIG || {};
+const API = () => (CFG.lmsEndpoint || CFG.aiEndpoint || "").replace(/\/$/, "");
+const TOKEN_KEY = "trcn-lms-token";
+const SKE_KEY = "trcn-ske-done";
+const STATES = ["Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "FCT Abuja", "Gombe", "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara", "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun", "Oyo", "Plateau", "Rivers", "Sokoto", "Taraba", "Yobe", "Zamfara"];
+const CATS = { SHORT_TERM: "Short Term Training", MEDIUM_TERM: "Medium Term Programme", LONG_TERM: "Long Term Education", STAKEHOLDER: "Stakeholder Programme" };
+const MODES = { SELF_PACED: "Self-paced online", LIVE_WEBINAR: "Live webinar", IN_PERSON_WORKSHOP: "In-person workshop", CONFERENCE: "Conference" };
+
+let D = null;           // helpers from app.js: { app, esc, $, $$, setNav, bg, reveal }
+let ME = null;          // { user, trcn } when signed in
+let READY = null;       // null = not checked yet; true/false after /health
+const enabled = () => CFG.lms !== false && !!API() && READY !== false;
+
+// ---------- API ----------
+const tok = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } };
+const setTok = t => { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch {} };
+async function api(method, path, body) {
+  const r = await fetch(API() + path, {
+    method, headers: { "Content-Type": "application/json", ...(tok() ? { Authorization: `Bearer ${tok()}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const isCsv = (r.headers.get("Content-Type") || "").includes("text/csv");
+  const data = isCsv ? await r.text() : await r.json().catch(() => ({}));
+  if (r.status === 401 && tok()) { setTok(""); ME = null; paintAccountBtn(); }
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+
+// ---------- progress sync ----------
+// Merge so nothing a learner has done is ever lost: true wins over false, filled wins over empty.
+function merge(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) return [...new Set([...(a || []), ...(b || [])])];
+  if (a && typeof a === "object" && b && typeof b === "object") {
+    const out = { ...a };
+    for (const k of Object.keys(b)) out[k] = k in a ? merge(a[k], b[k]) : b[k];
+    return out;
+  }
+  if (a === true || b === true) return true;
+  return (a === undefined || a === null || a === "" || a === false) ? b : a;
+}
+const skeLocal = () => { try { return JSON.parse(localStorage.getItem(SKE_KEY)) || []; } catch { return []; } };
+let pushTimer = null, syncing = false;
+async function pullAndMerge() {
+  const remote = await api("GET", "/progress");
+  const local = store.get();
+  const mergedStd = merge(local, remote.standards?.data || {});
+  mergedStd.stage = local.stage || remote.standards?.data?.stage || "Beginner";
+  syncing = true;
+  store.import(JSON.stringify(mergedStd));
+  syncing = false;
+  const ske = [...new Set([...skeLocal(), ...(remote.ske?.data?.done || [])])];
+  try { localStorage.setItem(SKE_KEY, JSON.stringify(ske)); } catch {}
+  await pushNow();
+}
+async function pushNow() {
+  if (!tok()) return;
+  await api("PUT", "/progress/standards", { data: store.get() });
+  await api("PUT", "/progress/ske", { data: { done: skeLocal() } });
+  setSyncNote(`Saved to your account ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+}
+function schedulePush() {
+  if (!tok() || syncing) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushNow().catch(() => setSyncNote("Not saved to your account yet (offline?). Your work is safe on this device.")), 2500);
+}
+function setSyncNote(t) { const el = document.getElementById("syncNote"); if (el) el.textContent = t; }
+
+// ---------- shared UI bits ----------
+function paintAccountBtn() {
+  const b = document.getElementById("accountBtn"); if (!b) return;
+  b.hidden = !enabled() || READY !== true;
+  b.textContent = ME ? "👤 " + ((ME.user.name || ME.user.email).split(" ")[0]).slice(0, 14) : "Sign in";
+  b.href = "#/account";
+}
+const page = (crumb, title, inner, lead = "") => `<div class="wrap page-head">${crumb ? `<div class="crumbs">${crumb}</div>` : ""}<h1>${title}</h1>${lead ? `<p class="lead muted">${lead}</p>` : ""}</div><div class="wrap lms" style="padding-bottom:4rem">${inner}</div>`;
+const notice = (t, kind = "") => `<div class="card lms-note ${kind}">${t}</div>`;
+const disabledPage = () => (CFG.lms !== false && READY === false) ? page("", "Accounts and certificates", notice("Learner accounts, certificates and TRCN credit tracking are being switched on. Please check back soon. Your progress is safe on this device in the meantime.")) : page("", "Accounts", notice(`Accounts, certificates and TRCN credits are available on the full course at <a href="${D.esc(CFG.fullCourseUrl || "https://trcncpd.com")}/#/account">${D.esc((CFG.fullCourseUrl || "https://trcncpd.com").replace(/^https?:\/\//, ""))}</a>.`));
+function fail(el, e) { el.innerHTML = notice(`⚠️ ${D.esc(e.message)}`, "bad"); }
+function busy(btn, on, label) { if (!btn) return; btn.disabled = on; if (label) btn.textContent = label; }
+function qrSvg(text, size = 4) {
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: size, margin: 2, scalable: true });
+}
+function downloadText(name, text, type = "text/csv") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const fmtDate = s => s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+
+// ---------- sign in ----------
+function viewSignIn(next = "#/account") {
+  D.app.innerHTML = page("", "Sign in", `
+    <div class="card lms-narrow">
+      <form id="emailForm">
+        <label class="lms-label">Your email address<input type="email" id="lmsEmail" required autocomplete="email" placeholder="you@example.com"></label>
+        <button class="btn btn-primary" id="sendBtn">Send me a sign-in code</button>
+      </form>
+      <form id="codeForm" hidden>
+        <p class="muted small" id="codeHint"></p>
+        <label class="lms-label">6-digit code<input inputmode="numeric" pattern="[0-9]{6}" maxlength="6" id="lmsCode" required autocomplete="one-time-code"></label>
+        <button class="btn btn-primary" id="verifyBtn">Sign in</button>
+        <button type="button" class="btn" id="backBtn">Use a different email</button>
+      </form>
+      <div id="authMsg"></div>
+      <p class="muted small" style="margin-top:1rem">No password needed. We email you a code each time you sign in. We keep your name, email, TRCN number and course progress to run the course and issue certificates, in line with the Nigeria Data Protection Act 2023. You can delete your account at any time.</p>
+    </div>`, "Sign in to save your progress across devices, earn certificates and track your TRCN MCPD credits.");
+  const msg = D.$("#authMsg"), ef = D.$("#emailForm"), cf = D.$("#codeForm");
+  let email = "";
+  ef.onsubmit = async e => {
+    e.preventDefault(); msg.innerHTML = "";
+    email = D.$("#lmsEmail").value.trim();
+    busy(D.$("#sendBtn"), true, "Sending…");
+    try {
+      const r = await api("POST", "/auth/start", { email });
+      ef.hidden = true; cf.hidden = false;
+      D.$("#codeHint").textContent = `We sent a code to ${email}. Check your inbox (and spam folder). It expires in 10 minutes.`;
+      if (r.devCode) D.$("#lmsCode").value = r.devCode;
+      D.$("#lmsCode").focus();
+    } catch (err) { fail(msg, err); }
+    busy(D.$("#sendBtn"), false, "Send me a sign-in code");
+  };
+  D.$("#backBtn").onclick = () => { cf.hidden = true; ef.hidden = false; msg.innerHTML = ""; };
+  cf.onsubmit = async e => {
+    e.preventDefault(); msg.innerHTML = "";
+    busy(D.$("#verifyBtn"), true, "Checking…");
+    try {
+      const r = await api("POST", "/auth/verify", { email, code: D.$("#lmsCode").value });
+      setTok(r.token);
+      ME = await api("GET", "/me"); paintAccountBtn();
+      await pullAndMerge().catch(() => {});
+      if (location.hash === next) { const [, a, b] = next.replace(/^#/, "").split("/"); lms.route(a, b); }
+      else location.hash = next;
+    } catch (err) { fail(msg, err); busy(D.$("#verifyBtn"), false, "Sign in"); }
+  };
+}
+
+// ---------- account ----------
+function trcnBlock(t) {
+  if (!t) return `<p class="muted">Not checked yet.</p>`;
+  if (!t.found) return `<p>❌ <b>${D.esc(t.reg_no)}</b> was not found on the TRCN register. Check the number on your TRCN certificate, or use your Teacher ID, NIN or the email you registered with TRCN.</p>`;
+  const lic = t.licence_status === "VALID" ? `✅ Licence valid until ${D.esc(fmtDate(t.licence_expiry))}` : `⚠️ Licence status: ${D.esc(t.licence_status || "unknown")}${t.licence_expiry ? ` (expired ${D.esc(fmtDate(t.licence_expiry))})` : ""}. Completing approved CPD helps you renew.`;
+  return `<p>✅ Registration <b>${D.esc(t.reg_no)}</b> confirmed on the TRCN register${t.name_on_register ? ` for <b>${D.esc(t.name_on_register)}</b>` : ""}.</p><p>${lic}</p><p class="muted small">Checked ${D.esc(fmtDate(t.checked_at))} with TRCN's public Teacher Verification service.</p>`;
+}
+async function viewAccount() {
+  if (!tok()) return viewSignIn("#/account");
+  D.app.innerHTML = page("", "My account", `<p class="muted">Loading…</p>`);
+  try { ME = await api("GET", "/me"); paintAccountBtn(); } catch (e) { return viewSignIn("#/account"); }
+  const u = ME.user;
+  const mismatch = ME.trcn?.found && ME.trcn.name_on_register && u.name && !namesMatch(u.name, ME.trcn.name_on_register);
+  D.app.innerHTML = page("", `Hello${u.name ? ", " + D.esc(u.name.split(" ")[0]) : ""}`, `
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Your details</h3>
+        <form id="profileForm" class="lms-form">
+          <label class="lms-label">Full name (as it should appear on certificates)<input id="pName" value="${D.esc(u.name)}" required maxlength="120"></label>
+          <label class="lms-label">State<select id="pState"><option value="">Choose…</option>${STATES.map(s => `<option ${s === u.state ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+          <label class="lms-label">School<input id="pSchool" value="${D.esc(u.school)}" maxlength="160"></label>
+          <label class="lms-label">Phone (optional)<input id="pPhone" value="${D.esc(u.phone)}" maxlength="30" inputmode="tel"></label>
+          <p class="muted small">Email: ${D.esc(u.email)}</p>
+          <button class="btn btn-primary" id="saveProfile">Save</button> <span id="profileMsg" class="small"></span>
+        </form>
+      </div>
+      <div class="card">
+        <h3>TRCN registration</h3>
+        <div id="trcnState">${trcnBlock(ME.trcn)}</div>
+        ${mismatch ? notice("⚠️ The name on your profile is different from the name on the TRCN register. Certificates use your profile name, so make sure it matches your TRCN record.", "warn") : ""}
+        <form id="trcnForm" class="lms-form">
+          <label class="lms-label">TRCN registration number<input id="trcnNo" value="${D.esc(ME.trcn?.reg_no || "")}" placeholder="e.g. KD/R/12345" required maxlength="60"></label>
+          <button class="btn" id="trcnBtn">Check with TRCN</button>
+        </form>
+      </div>
+    </div>
+    <div class="card" style="margin-top:1.5rem"><h3>My certificates</h3><div id="myCerts"><p class="muted">Loading…</p></div>
+      <p><a class="btn btn-primary" href="#/programmes">See my programmes and credits →</a></p></div>
+    <div class="card" style="margin-top:1.5rem">
+      <h3>Progress</h3><p class="muted small" id="syncNote">Your progress is saved on this device and copied to your account.</p>
+      <button class="btn" id="syncBtn">Sync now</button>
+      ${u.isAdmin ? `<a class="btn" href="#/admin">Provider admin →</a>` : ""}
+      <button class="btn" id="logoutBtn">Sign out</button>
+      <details style="margin-top:1rem"><summary class="small">Delete my account</summary>
+        <p class="small muted">This removes your details, TRCN check and saved progress from our system. Certificates already issued stay verifiable as a record of the award. This cannot be undone.</p>
+        <button class="btn" id="deleteBtn">Delete my account</button></details>
+    </div>`);
+  D.$("#profileForm").onsubmit = async e => {
+    e.preventDefault(); busy(D.$("#saveProfile"), true);
+    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value }); D.$("#profileMsg").textContent = "✓ Saved"; paintAccountBtn(); }
+    catch (err) { D.$("#profileMsg").textContent = err.message; }
+    busy(D.$("#saveProfile"), false);
+  };
+  D.$("#trcnForm").onsubmit = async e => {
+    e.preventDefault(); busy(D.$("#trcnBtn"), true, "Checking with TRCN…");
+    try { const r = await api("POST", "/me/trcn", { regNo: D.$("#trcnNo").value }); ME.trcn = r.trcn; D.$("#trcnState").innerHTML = trcnBlock(r.trcn); }
+    catch (err) { D.$("#trcnState").innerHTML = notice(`⚠️ ${D.esc(err.message)}`, "bad"); }
+    busy(D.$("#trcnBtn"), false, "Check with TRCN");
+  };
+  D.$("#syncBtn").onclick = async () => { setSyncNote("Syncing…"); try { await pullAndMerge(); } catch (e) { setSyncNote(e.message); } };
+  D.$("#logoutBtn").onclick = async () => { await api("POST", "/auth/logout").catch(() => {}); setTok(""); ME = null; paintAccountBtn(); location.hash = "#/"; };
+  D.$("#deleteBtn").onclick = async () => {
+    const typed = prompt("Type DELETE to delete your account permanently.");
+    if (typed !== "DELETE") return;
+    try { await api("DELETE", "/me"); setTok(""); ME = null; paintAccountBtn(); location.hash = "#/"; } catch (err) { alert(err.message); }
+  };
+  try {
+    const { certificates } = await api("GET", "/my/certificates");
+    const live = certificates.filter(c => !c.revoked);
+    D.$("#myCerts").innerHTML = live.length ? `<ul class="lms-list">${live.map(c => `<li><a href="#/certificate/${D.esc(c.certificateId)}">🎓 ${D.esc(c.programmeTitle)}</a> <span class="muted small">${D.esc(fmtDate(c.issuedAt))} · ${c.credits != null ? `${c.credits} TRCN credits` : "credits pending TRCN approval"}</span></li>`).join("")}</ul>` : `<p class="muted">No certificates yet. Complete a programme to earn one.</p>`;
+  } catch (e) { fail(D.$("#myCerts"), e); }
+}
+function namesMatch(a, b) {
+  const w = s => new Set(s.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(x => x.length > 1));
+  const A = w(a), B = w(b); let n = 0; A.forEach(x => B.has(x) && n++);
+  return n >= Math.min(2, A.size, B.size);
+}
+
+// ---------- programmes ----------
+const badge = p => p.approvedCredits != null
+  ? `<span class="badge done">TRCN Approved: ${p.approvedCredits} credits</span>`
+  : `<span class="badge" title="Worked out from the programme's contact hours. TRCN sets the final value when it approves the programme.">Estimated: ${p.estimatedCredits} credits · pending TRCN approval</span>`;
+async function viewProgrammes() {
+  D.app.innerHTML = page("", "Programmes and TRCN credits", `<p class="muted">Loading…</p>`);
+  let list;
+  try { list = (await api("GET", "/programmes")).programmes; } catch (e) { return fail(D.$(".lms"), e); }
+  const groups = { teaching: "Teaching Standards", leadership: "School Leadership Standards", ske: "Subject Knowledge Enhancement (SKE)" };
+  D.app.innerHTML = page("", "Programmes and TRCN credits", `
+    ${tok() ? "" : notice(`<a href="#/account">Sign in</a> to track your progress towards each certificate and claim your credits.`)}
+    ${Object.entries(groups).map(([k, name]) => `
+      <div class="subtheme"><h3>${name}</h3></div>
+      <div class="grid grid-3">${list.filter(p => p.course === k).map(p => `
+        <a class="card module-card" href="#/programme/${D.esc(p.id)}">
+          <span class="id">${D.esc(p.id)} · ${D.esc(CATS[p.category] || p.category)}</span>
+          <h3>${D.esc(p.title.replace(/^.*?Domain/, "Domain").replace(/^Subject Knowledge Enhancement: /, ""))}</h3>
+          <p class="small muted">${p.moduleCount} ${p.course === "ske" ? "parts" : "modules"} · about ${p.contactHours} hours</p>
+          <div>${badge(p)}</div>
+          <div class="row" id="pst-${D.esc(p.id)}"><span class="muted small">${tok() ? "Checking progress…" : ""}</span><span>Open →</span></div>
+        </a>`).join("")}</div>`).join("")}
+    <p class="muted small" style="margin-top:2rem">TRCN assigns the official credit value for each programme when it approves it. Until then, the estimate is worked out from the programme's contact hours. Only TRCN-approved programmes count towards your MCPD credits, and your credits are added to your TRCN profile after the provider submits your completion to TRCN.</p>`,
+    "Each programme leads to a certificate. Credits count towards your TRCN Mandatory Continuing Professional Development (MCPD) requirement once TRCN approves the programme.");
+  if (!tok()) return;
+  for (const p of list) {
+    api("GET", `/programmes/${p.id}/status`).then(st => {
+      const el = document.getElementById(`pst-${p.id}`); if (!el) return;
+      const n = st.modules.filter(m => m.done).length;
+      el.firstElementChild.innerHTML = st.certificate ? `<span class="badge done">✓ Certificate issued</span>` : st.eligible ? `<span class="badge done">Ready for certificate</span>` : `${n}/${st.modules.length} done`;
+    }).catch(() => {});
+  }
+}
+async function viewProgramme(id) {
+  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a>`, "Programme", `<p class="muted">Loading…</p>`);
+  let p;
+  try { p = (await api("GET", "/programmes")).programmes.find(x => x.id === id); } catch (e) { return fail(D.$(".lms"), e); }
+  if (!p) return D.app.innerHTML = page(`<a href="#/programmes">Programmes</a>`, "Not found", "");
+  const facts = `<div class="lms-facts">
+      <div><b>${p.approvedCredits != null ? p.approvedCredits : p.estimatedCredits}</b><span>${p.approvedCredits != null ? "TRCN-approved credits" : "estimated credits (pending TRCN approval)"}</span></div>
+      <div><b>${p.contactHours} h</b><span>contact hours</span></div>
+      <div><b>${p.moduleCount}</b><span>${p.course === "ske" ? "parts" : "modules"}</span></div>
+      <div><b>${D.esc(CATS[p.category] || p.category)}</b><span>${D.esc(MODES[p.deliveryMode] || p.deliveryMode)}${p.trcnCourseCode ? ` · TRCN code ${D.esc(p.trcnCourseCode)}` : ""}</span></div></div>`;
+  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a> / ${D.esc(p.id)}`, D.esc(p.title), `${facts}<div id="progBody"></div>`);
+  const body = D.$("#progBody");
+  if (!tok()) { body.innerHTML = notice(`<a href="#/account">Sign in</a> to see what you still need to do for this certificate.`); return; }
+  await pushNow().catch(() => {});
+  let st;
+  try { st = await api("GET", `/programmes/${id}/status`); } catch (e) { return fail(body, e); }
+  const link = m => p.course === "ske" ? `#/ske/${m.id}` : `#/module/${m.id}`;
+  body.innerHTML = `
+    <div class="card"><h3>Certificate requirements</h3>
+      <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}</li>`).join("")}</ul>
+      <div id="certArea">${st.certificate ? `<a class="btn btn-primary" href="#/certificate/${D.esc(st.certificate.id)}">View your certificate →</a>` : st.eligible ? `<button class="btn btn-primary" id="issueBtn">Get my certificate</button>` : `<p class="muted small">Complete the requirements above to unlock your certificate.</p>`}</div>
+    </div>
+    <div class="card" style="margin-top:1.5rem"><h3>${p.course === "ske" ? "Parts" : "Modules"}</h3>
+      <ul class="lms-list">${st.modules.map(m => `<li>${m.done ? "✅" : "⬜"} <a href="${link(m)}">${D.esc(m.id)}</a>${m.score != null ? ` <span class="muted small">knowledge check ${m.score}%</span>` : ""}</li>`).join("")}</ul>
+      ${p.course !== "ske" ? `<p class="muted small">Your stage is <b>${D.esc(st.stage)}</b>. A module is complete when the activities for your stage are ticked and you score 80%+ on its knowledge check.</p>` : ""}
+    </div>`;
+  const ib = D.$("#issueBtn");
+  if (ib) ib.onclick = async () => {
+    busy(ib, true, "Issuing…");
+    try { const r = await api("POST", "/certificates", { programmeId: id }); location.hash = `#/certificate/${r.certificate.certificateId}`; }
+    catch (e) { fail(D.$("#certArea"), e); }
+  };
+}
+
+// ---------- certificate and verification ----------
+function certificateHtml(c) {
+  const credits = c.credits != null ? `${c.credits} TRCN MCPD credits${c.trcnCourseCode ? ` · Course code ${D.esc(c.trcnCourseCode)}` : ""}` : `Credits: pending TRCN approval`;
+  return `<div class="cert" id="cert">
+    <div class="cert-inner">
+      <div class="cert-top"><span>${D.esc(c.providerName)}</span><span>${c.providerId ? `MCPD Provider No. ${D.esc(c.providerId)}` : "MCPD provider accreditation number pending"}</span></div>
+      <p class="cert-kicker">Certificate of Completion</p>
+      <p class="cert-small">This is to certify that</p>
+      <h2 class="cert-name">${D.esc(c.learnerName)}</h2>
+      <p class="cert-small">TRCN Registration No. <b>${D.esc(c.trcnRegNo || "—")}</b></p>
+      <p class="cert-small">has successfully completed the Mandatory Continuing Professional Development programme</p>
+      <h3 class="cert-prog">${D.esc(c.programmeTitle)}</h3>
+      <p class="cert-small">${c.stage ? `at ${D.esc(c.stage)} stage · ` : ""}${D.esc(c.contactHours)} contact hours · ${credits}</p>
+      <div class="cert-foot">
+        <div><p class="cert-small">Completed ${D.esc(fmtDate(c.completedAt || c.issuedAt))}</p><p class="cert-small">Certificate ID <b>${D.esc(c.certificateId)}</b></p><p class="cert-tiny">Verification code ${D.esc(c.hash)}</p><p class="cert-tiny">Check this certificate at ${D.esc(c.verifyUrl)}</p></div>
+        <div class="cert-qr">${qrSvg(c.verifyUrl)}</div>
+      </div>
+    </div></div>`;
+}
+async function viewCertificate(id) {
+  D.app.innerHTML = page("", "Certificate", `<p class="muted">Loading…</p>`);
+  let r;
+  try { r = await api("GET", `/verify/${encodeURIComponent(id)}`); } catch (e) { return fail(D.$(".lms"), e); }
+  if (!r.found) return D.app.innerHTML = page("", "Certificate not found", notice("We could not find that certificate."));
+  const c = r.certificate;
+  D.app.innerHTML = page(`<a href="#/account">My account</a>`, "Your certificate", `
+    ${c.revoked ? notice(`⚠️ This certificate is no longer valid: ${D.esc(c.revokeReason)}`, "bad") : ""}
+    <div class="no-print" style="margin-bottom:1rem"><button class="btn btn-primary" id="printBtn">Download as PDF / print</button> <a class="btn" href="#/verify/${D.esc(c.certificateId)}">Public verification page</a></div>
+    ${certificateHtml(c)}
+    <p class="muted small no-print" style="margin-top:1rem">To save as PDF: press "Download as PDF / print", then choose "Save as PDF" as the printer. Set the layout to landscape.</p>`);
+  D.$("#printBtn").onclick = () => window.print();
+}
+async function viewVerify(id) {
+  D.app.innerHTML = page("", "Verify a certificate", `
+    <form id="vForm" class="card lms-narrow"><label class="lms-label">Certificate ID<input id="vId" value="${D.esc(id || "")}" placeholder="TCPD-XXXX-XXXX-XXXX" required></label><button class="btn btn-primary">Check</button></form>
+    <div id="vOut" style="margin-top:1.5rem"></div>`, "Employers, schools and TRCN officials can check that a certificate from this platform is genuine.");
+  D.$("#vForm").onsubmit = e => { e.preventDefault(); location.hash = `#/verify/${encodeURIComponent(D.$("#vId").value.trim().toUpperCase())}`; };
+  if (!id) return;
+  const out = D.$("#vOut");
+  try {
+    const r = await api("GET", `/verify/${encodeURIComponent(id)}`);
+    if (!r.found) return out.innerHTML = notice(`❌ No certificate with ID <b>${D.esc(id)}</b> was issued by this platform.`, "bad");
+    const c = r.certificate;
+    const ok = c.intact && !c.revoked;
+    out.innerHTML = notice(ok ? `✅ <b>Genuine and valid.</b> This certificate was issued by ${D.esc(c.providerName)} and its details have not been changed.` : c.revoked ? `⚠️ <b>No longer valid.</b> ${D.esc(c.revokeReason)}` : `❌ <b>Details do not match our records.</b> Do not accept this certificate.`, ok ? "good" : "bad")
+      + `<div class="card" style="margin-top:1rem"><table class="t"><tbody>
+        <tr><th>Name</th><td>${D.esc(c.learnerName)}</td></tr><tr><th>TRCN Reg. No.</th><td>${D.esc(c.trcnRegNo || "—")}</td></tr>
+        <tr><th>Programme</th><td>${D.esc(c.programmeTitle)}</td></tr><tr><th>Credits</th><td>${c.credits != null ? `${c.credits} (TRCN approved${c.trcnCourseCode ? `, code ${D.esc(c.trcnCourseCode)}` : ""})` : "Pending TRCN approval"}</td></tr>
+        <tr><th>Contact hours</th><td>${D.esc(c.contactHours)}</td></tr><tr><th>Completed</th><td>${D.esc(fmtDate(c.completedAt || c.issuedAt))}</td></tr>
+        <tr><th>Provider</th><td>${D.esc(c.providerName)}${c.providerId ? ` (MCPD Provider No. ${D.esc(c.providerId)})` : ""}</td></tr>
+        <tr><th>Verification code</th><td><code>${D.esc(c.hash)}</code></td></tr></tbody></table></div>
+        <p class="muted small">To check the teacher's TRCN registration and licence, use TRCN's own <a href="https://trcn.gov.ng/search-register" target="_blank" rel="noopener">register search</a>.</p>`;
+  } catch (e) { fail(out, e); }
+}
+
+// ---------- admin ----------
+async function viewAdmin(tab = "overview") {
+  if (!tok()) return viewSignIn("#/admin");
+  if (!ME) try { ME = await api("GET", "/me"); } catch { return viewSignIn("#/admin"); }
+  if (!ME.user.isAdmin) return D.app.innerHTML = page("", "Provider admin", notice("This area is for the course provider's administrators."));
+  const tabs = { overview: "Overview", programmes: "Programmes & credits", learners: "Learners", export: "TRCN export", settings: "Settings" };
+  D.app.innerHTML = page("", "Provider admin", `<nav class="lms-tabs">${Object.entries(tabs).map(([k, v]) => `<a href="#/admin/${k}" class="${k === tab ? "on" : ""}">${v}</a>`).join("")}</nav><div id="adm"><p class="muted">Loading…</p></div>`);
+  const el = D.$("#adm");
+  try {
+    if (tab === "overview") return adminOverview(el);
+    if (tab === "programmes") return adminProgrammes(el);
+    if (tab === "learners") return adminLearners(el);
+    if (tab === "export") return adminExport(el);
+    if (tab === "settings") return adminSettings(el);
+    if (tab.startsWith("learner-")) return adminLearner(el, tab.slice(8));
+  } catch (e) { fail(el, e); }
+}
+async function adminOverview(el) {
+  const o = await api("GET", "/admin/overview");
+  el.innerHTML = `<div class="lms-facts">
+    <div><b>${o.learners}</b><span>learners</span></div><div><b>${o.trcnConfirmed}</b><span>TRCN numbers confirmed</span></div>
+    <div><b>${o.certificates}</b><span>valid certificates</span></div><div><b>${o.notExported}</b><span>not yet exported to TRCN</span></div>
+    <div><b>${o.activeLast30}</b><span>active in the last 30 days</span></div></div>
+    <div class="card"><p>Sign-in emails: <b>${D.esc(o.email)}</b></p><p>Direct submission to TRCN: <b>${D.esc(o.trcnSubmit)}</b></p></div>`;
+}
+async function adminProgrammes(el) {
+  const list = (await api("GET", "/programmes")).programmes;
+  el.innerHTML = `<p class="muted small">When TRCN approves a programme in the MCPD provider portal, set it to <b>Approved</b> and enter the credit value and course code TRCN assigned. Certificates already issued for that programme are then re-issued automatically with the approved credits.</p>
+    <div class="lms-scroll"><table class="t lms-table"><thead><tr><th>Programme</th><th>Hours</th><th>Category</th><th>Delivery</th><th>Cap</th><th>Status</th><th>TRCN code</th><th>Approved credits</th><th>Shows as</th><th></th></tr></thead><tbody>
+    ${list.map(p => `<tr data-id="${D.esc(p.id)}"><td><b>${D.esc(p.id)}</b><br><span class="small muted">${D.esc(p.title)}</span></td>
+      <td><input type="number" min="0" name="contactHours" value="${p.contactHours}" style="width:5em"></td>
+      <td><select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === p.category ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+      <td><select name="deliveryMode">${Object.entries(MODES).map(([k, v]) => `<option value="${k}" ${k === p.deliveryMode ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+      <td><input type="number" min="0" name="cap" placeholder="none" style="width:5em"></td>
+      <td><select name="approvalStatus">${["DRAFT", "SUBMITTED", "APPROVED"].map(s => `<option ${s === p.approvalStatus ? "selected" : ""}>${s}</option>`).join("")}</select></td>
+      <td><input name="trcnCourseCode" value="${D.esc(p.trcnCourseCode)}" style="width:9em"></td>
+      <td><input type="number" min="0" name="approvedCredits" value="${p.approvedCredits ?? ""}" style="width:5em"></td>
+      <td class="small">${D.esc(p.badge)}</td><td><button class="btn" data-save>Save</button></td></tr>`).join("")}
+    </tbody></table></div><div id="progMsg"></div>`;
+  el.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
+    const tr = b.closest("tr"), v = n => tr.querySelector(`[name=${n}]`).value;
+    busy(b, true, "…");
+    try {
+      const r = await api("PUT", `/admin/programmes/${tr.dataset.id}`, { contactHours: v("contactHours"), category: v("category"), deliveryMode: v("deliveryMode"), cap: v("cap"), approvalStatus: v("approvalStatus"), trcnCourseCode: v("trcnCourseCode"), approvedCredits: v("approvedCredits") });
+      D.$("#progMsg").innerHTML = notice(`✓ Saved ${D.esc(tr.dataset.id)}.${r.reissued ? ` ${r.reissued} certificate(s) re-issued with the approved credits.` : ""}`, "good");
+      tr.querySelector("td:nth-last-child(2)").textContent = r.programmes.find(x => x.id === tr.dataset.id).badge;
+    } catch (e) { fail(D.$("#progMsg"), e); }
+    busy(b, false, "Save");
+  });
+}
+async function adminLearners(el, q = "") {
+  const { learners } = await api("GET", `/admin/learners?q=${encodeURIComponent(q)}`);
+  el.innerHTML = `<form id="lq" class="lms-inline"><input id="lqv" value="${D.esc(q)}" placeholder="Search name, email or TRCN number"><button class="btn">Search</button></form>
+    <div class="lms-scroll"><table class="t lms-table"><thead><tr><th>Name</th><th>Email</th><th>State</th><th>TRCN number</th><th>Licence</th><th>Certificates</th><th>Last sign-in</th></tr></thead><tbody>
+    ${learners.map(l => `<tr><td><a href="#/admin/learner-${D.esc(l.id)}">${D.esc(l.name || "(no name)")}</a></td><td>${D.esc(l.email)}</td><td>${D.esc(l.state || "")}</td>
+      <td>${l.reg_no ? `${l.found ? "✅" : "❌"} ${D.esc(l.reg_no)}` : "—"}</td><td>${D.esc(l.licence_status || "")}</td><td>${l.certs}</td><td class="small">${D.esc(fmtDate(l.last_login))}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No learners found.</td></tr>`}
+    </tbody></table></div>`;
+  D.$("#lq").onsubmit = e => { e.preventDefault(); adminLearners(el, D.$("#lqv").value); };
+}
+async function adminLearner(el, id) {
+  const d = await api("GET", `/admin/learners/${id}`);
+  el.innerHTML = `<p><a href="#/admin/learners">← All learners</a></p>
+    <div class="card"><h3>${D.esc(d.user.name || d.user.email)}</h3><p class="small">${D.esc(d.user.email)} · ${D.esc(d.user.state)} · ${D.esc(d.user.school)}</p>${trcnBlock(d.trcn)}</div>
+    ${d.programmes.map(p => `<div class="card" style="margin-top:1rem"><h4>${D.esc(p.id)} · ${D.esc(p.title)}</h4>
+      <ul class="lms-gates">${p.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}</li>`).join("")}</ul>
+      ${p.needsSignoff ? `<button class="btn" data-sign="${D.esc(p.id)}" data-on="${p.gates.find(g => g.key === "signoff")?.ok ? 1 : 0}">${p.gates.find(g => g.key === "signoff")?.ok ? "Remove sign-off" : "Sign off this learner"}</button>` : ""}
+      ${p.certificate ? `<a class="btn" href="#/certificate/${D.esc(p.certificate.id)}">Certificate ${D.esc(p.certificate.id)}</a> <button class="btn" data-revoke="${D.esc(p.certificate.id)}">Revoke</button>` : ""}</div>`).join("")}`;
+  el.querySelectorAll("[data-sign]").forEach(b => b.onclick = async () => {
+    const remove = b.dataset.on === "1";
+    const note = remove ? "" : prompt("Sign-off note (e.g. evidence reviewed, checkpoints passed):", "Evidence reviewed and checkpoints passed");
+    if (!remove && note === null) return;
+    await api("POST", "/admin/signoff", { userId: id, programmeId: b.dataset.sign, note, remove }); adminLearner(el, id);
+  });
+  el.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
+    const reason = prompt("Reason for revoking this certificate (shown on the verification page):");
+    if (!reason) return;
+    await api("POST", `/admin/certificates/${b.dataset.revoke}/revoke`, { reason }); adminLearner(el, id);
+  });
+}
+async function adminExport(el) {
+  const list = (await api("GET", "/programmes")).programmes;
+  el.innerHTML = `<div class="card"><h3>Export completions for the TRCN MCPD provider portal</h3>
+    <p>TRCN adds credits to teachers' profiles from completions that providers submit through the MCPD provider portal. Download completions here as a spreadsheet (CSV, opens in Excel) and upload them in the portal.</p>
+    <form id="exForm" class="lms-form">
+      <label class="lms-label">Programme<select id="exProg"><option value="">All programmes</option>${list.map(p => `<option value="${D.esc(p.id)}">${D.esc(p.id)} · ${D.esc(p.title)}</option>`).join("")}</select></label>
+      <label><input type="checkbox" id="exApproved" checked> Only programmes TRCN has approved (only these earn credits)</label><br>
+      <label><input type="checkbox" id="exNew" checked> Only completions not exported before</label><br>
+      <label><input type="checkbox" id="exMark"> Mark these as exported (so they are not exported again)</label><br><br>
+      <button class="btn btn-primary">Download CSV</button></form><div id="exMsg"></div>
+    <p class="muted small">Check the column names against the upload template in the MCPD provider portal before your first upload. The file includes the TRCN number, programme code, credits, completion date and each certificate's ID, verification code and link.</p></div>
+    <div class="card" style="margin-top:1rem"><h3>Direct submission to TRCN</h3><p class="small">TRCN has not published an API for providers to submit completions. If TRCN gives you one, it can be switched on in the Worker settings (TRCN_SUBMIT_URL and TRCN_SUBMIT_KEY), and this button will send new completions straight to TRCN.</p><button class="btn" id="subBtn">Submit new completions to TRCN</button><div id="subMsg"></div></div>`;
+  D.$("#exForm").onsubmit = async e => {
+    e.preventDefault();
+    const qs = new URLSearchParams({ programme: D.$("#exProg").value, approved: D.$("#exApproved").checked ? "1" : "", new: D.$("#exNew").checked ? "1" : "", mark: D.$("#exMark").checked ? "1" : "" });
+    try {
+      const csv = await api("GET", `/admin/export.csv?${qs}`);
+      const rows = csv.trim().split(/\r?\n/).length - 1;
+      if (!rows) return D.$("#exMsg").innerHTML = notice("No completions match those options.");
+      downloadText(`trcn-completions-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+      D.$("#exMsg").innerHTML = notice(`✓ Downloaded ${rows} completion(s).`, "good");
+    } catch (err) { fail(D.$("#exMsg"), err); }
+  };
+  D.$("#subBtn").onclick = async () => { try { const r = await api("POST", "/admin/trcn-submit"); D.$("#subMsg").innerHTML = notice(`Sent ${r.results.length}.`, "good"); } catch (e) { fail(D.$("#subMsg"), e); } };
+}
+async function adminSettings(el) {
+  const { settings: s } = await api("GET", "/admin/settings");
+  const f = (k, label, hint = "", type = "text") => `<label class="lms-label">${label}<input name="${k}" type="${type}" value="${D.esc(s[k] ?? "")}">${hint ? `<span class="muted small">${hint}</span>` : ""}</label>`;
+  el.innerHTML = `<form id="setForm" class="card lms-form">
+    ${f("provider_name", "Provider name (printed on certificates)")}
+    ${f("provider_id", "TRCN MCPD Provider Accreditation number", "Printed on every certificate. Leave blank until TRCN gives you the number.")}
+    ${f("pass_mark", "Pass mark: average knowledge-check score (%)", "", "number")}
+    ${f("credit_rate", "Estimated credits per contact hour", "Your own planning benchmark for the estimate shown before TRCN approval. TRCN does not publish a formula.", "number")}
+    ${["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM", "STAKEHOLDER"].map(c => f(`cap_${c}`, `Estimate cap for ${CATS[c]} (credits)`, "", "number")).join("")}
+    <label class="lms-label">Require a confirmed TRCN registration before a certificate<select name="require_trcn"><option value="true" ${s.require_trcn !== "false" ? "selected" : ""}>Yes</option><option value="false" ${s.require_trcn === "false" ? "selected" : ""}>No</option></select></label>
+    <button class="btn btn-primary">Save settings</button> <span id="setMsg" class="small"></span></form>`;
+  D.$("#setForm").onsubmit = async e => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target).entries());
+    try { await api("PUT", "/admin/settings", body); D.$("#setMsg").textContent = "✓ Saved"; } catch (err) { D.$("#setMsg").textContent = err.message; }
+  };
+}
+
+// ---------- public interface ----------
+export const lms = {
+  enabled,
+  async init(deps) {
+    D = deps;
+    if (CFG.lms !== false && API()) {
+      try { const h = await (await fetch(API() + "/health")).json(); READY = !!h.lms; } catch { READY = false; }
+    }
+    paintAccountBtn();
+    if (!enabled()) return;
+    window.addEventListener("trcn:store", schedulePush);
+    window.addEventListener("trcn:ske", schedulePush);
+    if (tok()) {
+      try { ME = await api("GET", "/me"); paintAccountBtn(); await pullAndMerge(); } catch {}
+    }
+  },
+  // Returns true if the route was handled here.
+  route(a, b) {
+    const routes = { account: viewAccount, programmes: viewProgrammes, programme: viewProgramme, certificate: viewCertificate, verify: viewVerify, admin: viewAdmin };
+    if (!routes[a]) return false;
+    D.setNav(a === "programmes" || a === "programme" ? "programmes" : a === "account" ? "account" : "");
+    D.bg?.setMode?.("calm");
+    if (!enabled()) { D.app.innerHTML = disabledPage(); return true; }
+    routes[a](b ? decodeURIComponent(b) : undefined);
+    window.scrollTo(0, 0);
+    return true;
+  }
+};

@@ -400,3 +400,68 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
 @media (prefers-reduced-motion: reduce) { .ht-cursor { transition: none; } }
 /* Wide tables scroll inside themselves on small screens instead of widening the page */
 @media (max-width: 760px) { .md table, table.t { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; } .md table th, .md table td { min-width: 110px; } }
+
+/* ---------- Accounts, programmes, certificates, admin ---------- */
+.account-btn { display: inline-flex; align-items: center; padding: .4rem .85rem; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.account-btn:hover { text-decoration: none; border-color: var(--green-2); }
+.account-btn[hidden] { display: none; }
+.lms .card { margin-bottom: 0; }
+.lms-narrow { max-width: 520px; }
+.lms-label { display: block; margin: 0 0 1rem; font-weight: 600; font-size: .92rem; }
+.lms-label input, .lms-label select, .lms-inline input, .lms-table input, .lms-table select {
+  display: block; width: 100%; margin-top: .35rem; padding: .65rem .8rem; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; font-weight: 400;
+}
+.lms-table input, .lms-table select { margin: 0; padding: .4rem .5rem; font-size: .85rem; }
+.lms-label .muted { display: block; font-weight: 400; margin-top: .25rem; }
+.lms-form .btn, .lms-narrow .btn { margin: .25rem .4rem .25rem 0; }
+.lms-inline { display: flex; gap: .5rem; margin-bottom: 1rem; max-width: 560px; }
+.lms-inline input { margin: 0; }
+.lms-note { padding: 1rem 1.2rem; margin-bottom: 1rem; border-left: 4px solid var(--sky); }
+.lms-note.good { border-left-color: var(--green-2); }
+.lms-note.bad { border-left-color: var(--rose); }
+.lms-note.warn { border-left-color: var(--gold); margin-top: 1rem; }
+.lms-list { list-style: none; padding: 0; margin: 0 0 1rem; columns: 2 260px; }
+.lms-list li { padding: .3rem 0; break-inside: avoid; }
+.lms-gates { list-style: none; padding: 0; margin: 0 0 1rem; }
+.lms-gates li { padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.lms-gates li.ok { color: var(--muted); }
+.lms-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.lms-facts > div { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; }
+.lms-facts b { display: block; font-size: 1.5rem; font-family: var(--display); }
+.lms-facts span { color: var(--muted); font-size: .85rem; }
+.lms-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.5rem; }
+.lms-tabs a { padding: .45rem .9rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-weight: 600; font-size: .9rem; }
+.lms-tabs a.on { background: var(--gold); color: #04140e; border-color: var(--gold); }
+.lms-scroll { overflow-x: auto; }
+.lms-table { min-width: 980px; font-size: .9rem; }
+.lms-table td { vertical-align: top; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
+
+/* The certificate is a white, print-ready A4 landscape page. */
+.cert { background: #fff; color: #1b2a23; border-radius: 6px; padding: 14px; max-width: 1000px; margin: 0 auto; box-shadow: var(--shadow); }
+.cert-inner { border: 3px double #0f766e; padding: 34px 44px; text-align: center; font-family: Georgia, "Times New Roman", serif; }
+.cert-top { display: flex; justify-content: space-between; gap: 1rem; font: 600 13px/1.4 var(--font); color: #0f766e; text-transform: uppercase; letter-spacing: .06em; }
+.cert-kicker { font-size: 34px; margin: 22px 0 6px; color: #0f3d2e; letter-spacing: .02em; }
+.cert-small { font-size: 15px; margin: 6px 0; color: #33473e; }
+.cert-name { font-size: 40px; margin: 10px 0 4px; color: #0b2e22; font-family: Georgia, serif; }
+.cert-prog { font-size: 22px; margin: 12px auto; max-width: 760px; color: #0f3d2e; }
+.cert-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; margin-top: 28px; text-align: left; }
+.cert-tiny { font-size: 11px; color: #5c6f66; margin: 3px 0; word-break: break-all; }
+.cert-qr { width: 120px; flex: 0 0 120px; }
+.cert-qr svg { width: 100%; height: auto; display: block; }
+@media (max-width: 640px) {
+  .cert-inner { padding: 18px; } .cert-kicker { font-size: 24px; } .cert-name { font-size: 28px; } .cert-prog { font-size: 18px; }
+  .cert-foot { flex-direction: column; align-items: center; text-align: center; }
+}
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body * { visibility: hidden; }
+  #cert, #cert * { visibility: visible; }
+  #cert { position: absolute; inset: 0; box-shadow: none; max-width: none; padding: 0; }
+  body, html { background: #fff !important; }
+  #bg3d { display: none !important; }
+}
+.mainnav a { white-space: nowrap; }
+@media (max-width: 1360px) { .brand-text small { display: none; } .mainnav { gap: .1rem; } .mainnav a { padding-left: .6rem; padding-right: .6rem; } }
+@media (max-width: 600px) { .account-btn { display: none; } }
