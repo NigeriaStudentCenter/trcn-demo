@@ -157,7 +157,7 @@ export function mountHowto(el, spec) {
           break;
         case "width": if (sel) for (let c = sel.c1; c <= sel.c2; c++) widths[c] = +parts[1] || 16; break;
         case "freeze": frozen = (ref(parts[0] || "A2") || { r: 2 }).r - 1; break;
-        case "dropdown": if (sel) for (let r = sel.r1; r <= Math.min(sel.r2, 30); r++) for (let c = sel.c1; c <= sel.c2; c++) valid[colName(c) + r] = parts[1]; break;
+        case "dropdown": if (sel) for (let r = sel.r1; r <= Math.min(sel.r2, 30); r++) for (let c = sel.c1; c <= sel.c2; c++) valid[colName(c) + r] = parts.slice(1).join(" "); break;
       }
       renderSheet(sel && !["open", "save", "print"].includes(s.op) ? sel : null);
       if (live() && sel && !["type", "row"].includes(s.op)) moveCursor($(`td[data-ref="${colName(sel.c1) + Math.min(sel.r1, 14)}"]`));
