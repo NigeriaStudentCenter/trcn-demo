@@ -663,6 +663,71 @@ function initTutor() {
   };
 }
 
+
+// ---------- SKE course (session-based, third course) ----------
+let SKE = null;
+const skeDone = () => { try { return new Set(JSON.parse(localStorage.getItem("trcn-ske-done")) || []); } catch { return new Set(); } };
+const skeSetDone = (id, on) => { const d = skeDone(); on ? d.add(id) : d.delete(id); try { localStorage.setItem("trcn-ske-done", JSON.stringify([...d])); } catch {} };
+async function loadSke() {
+  if (SKE) return true;
+  const r = await fetch(CFG.skeUrl || "content/ske.json", { cache: "no-cache" });
+  if (!r.ok) {
+    app.innerHTML = `<section class="hero"><div class="wrap"><span class="eyebrow">Coming soon</span><h1>SKE <span>course</span></h1><p class="lead">This course is being prepared. Please check back shortly.</p><p><a class="btn" href="#/track/teaching">Go to the Teaching course</a></p></div></section>`;
+    return false;
+  }
+  SKE = await r.json(); return true;
+}
+function skeNavState() {
+  document.body.classList.remove("track-leadership");
+  $$("#trackSwitch a").forEach(a => a.setAttribute("aria-current", a.dataset.track === "ske" ? "true" : "false"));
+  $$("#mainnav a").forEach(a => a.classList.toggle("active", a.dataset.nav === "ske"));
+}
+function viewSkeHome() {
+  skeNavState(); bg.setMode("calm");
+  const done = skeDone(), total = SKE.order.length, n = SKE.order.filter(id => done.has(id)).length;
+  app.innerHTML = `<section class="hero"><div class="wrap">
+    <span class="eyebrow">Subject Knowledge Enhancement · 2026</span>
+    <h1>Strengthen what you teach: <span>Maths, Literacy and Digital Literacy.</span></h1>
+    <p class="lead">A 42-week online course for primary and secondary teachers in Nigeria, in one of three strands: Mathematics (Numeracy), Literacy (English) or Digital Literacy (Computing). Start with your subject audit, then work through the sessions and checkpoints. A compulsory safeguarding module runs through the course.${SKE.demo ? " This demo shows a sample of the course." : ""}</p>
+    <div style="max-width:520px"><div class="progress"><i style="width:${total ? Math.round(100 * n / total) : 0}%"></i></div><p class="muted small">${n} of ${total} parts marked done</p></div>
+    ${SKE.demo && CFG.fullCourseUrl ? `<p><a class="btn btn-primary" href="${esc(CFG.fullCourseUrl)}/#/ske">Open the full SKE course →</a></p>` : ""}
+  </div></section>
+  <div class="wrap" style="padding-bottom:4rem">${SKE.groups.map(g => `
+    <div class="subtheme reveal"><h3>${g.icon} ${esc(g.name)}</h3></div>
+    <div class="grid grid-3">${g.items.map(i => `
+      <a class="card tilt module-card reveal" href="#/ske/${esc(i.id)}">
+        <span class="id">${esc(g.name.toUpperCase())}</span><h3>${esc(i.title)}</h3>
+        <p class="muted small">${esc(i.blurb)}</p>
+        <div class="row">${done.has(i.id) ? `<span class="badge done">✓ Done</span>` : i.howtos ? `<span class="badge" style="color:#fde68a">▶ ${i.howtos} how-to${i.howtos > 1 ? "s" : ""}</span>` : `<span class="badge">Not started</span>`}<span>Open →</span></div>
+      </a>`).join("")}</div>`).join("")}
+  </div>`;
+  tiltAll(app); reveal();
+}
+function viewSkePart(id) {
+  skeNavState(); bg.setMode("calm");
+  const p = SKE.parts[id];
+  if (!p) return viewNotFound();
+  const i = SKE.order.indexOf(id), prev = SKE.order[i - 1], next = SKE.order[i + 1];
+  const g = SKE.groups.find(x => x.id === p.group);
+  const done = skeDone().has(id);
+  const draft = id === "safeguarding-draft" ? `<div class="card" style="border-color:var(--gold);margin-bottom:1.5rem"><b>Draft under review.</b> This safeguarding material is being reviewed by a qualified safeguarding professional before final release. Always follow your school's child protection policy and report concerns to your Designated Safeguarding Lead (DSL) the same day.</div>` : "";
+  app.innerHTML = `<div class="wrap page-head">
+    <div class="crumbs"><a href="#/ske">SKE course</a> / ${esc(g ? g.name : "")}</div>
+    <h1>${esc(p.title)}</h1>
+  </div>
+  <div class="wrap" style="padding-bottom:4rem;max-width:960px">
+    ${draft}
+    <article class="md card">${md(p.md)}</article>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap;justify-content:space-between;margin-top:1.5rem">
+      ${prev ? `<a class="btn" href="#/ske/${esc(prev)}">← ${esc(SKE.parts[prev].title)}</a>` : `<span></span>`}
+      <button class="btn ${done ? "" : "btn-primary"}" id="skeDone">${done ? "✓ Marked done (undo)" : "Mark this part as done"}</button>
+      ${next ? `<a class="btn" href="#/ske/${esc(next)}">${esc(SKE.parts[next].title)} →</a>` : `<a class="btn" href="#/ske">Back to the course map</a>`}
+    </div>
+  </div>`;
+  $("#skeDone").onclick = () => { skeSetDone(id, !done); viewSkePart(id); };
+  window.scrollTo(0, 0);
+}
+
 // ---------- routing ----------
 async function loadTrack(t) {
   if (!DATAS[t]) {
@@ -686,6 +751,12 @@ function route() { routeAsync().catch(e => { app.innerHTML = `<div class="wrap p
 async function routeAsync() {
   const hh = location.hash.replace(/^#/, "") || "/";
   const [, ta, tb] = hh.split("/");
+  if (ta === "ske" || (ta === "track" && tb === "ske")) {
+    if (classroom) { classroom.dispose(); classroom = null; }
+    if (!(await loadSke())) return;
+    try { localStorage.setItem("trcn-track", "ske"); } catch {}
+    return ta === "ske" && tb ? viewSkePart(decodeURIComponent(tb)) : viewSkeHome();
+  }
   if (ta === "track" && TRACKS[tb]) { if (await loadTrack(tb)) location.hash = "#/domains"; return; }
   if (ta === "module" && tb && trackOf(tb) !== TRACK && !(await loadTrack(trackOf(tb)))) return;
   if (!DATA) await loadTrack(TRACK);
