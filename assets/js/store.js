@@ -39,7 +39,7 @@ export const store = {
     const needed = (module?.activities || []).filter(a => order.indexOf(a.stage) <= order.indexOf(stage));
     const actsDone = needed.every(a => m.acts[a.code]?.done);
     const score = this.quizScore(id, module?.quiz?.length);
-    return actsDone && score !== null && score >= 80 ? "done" : "started";
+    return actsDone && score !== null && score >= 70 ? "done" : "started";
   },
   export() { return JSON.stringify(state, null, 2); },
   import(json) { state = Object.assign({ modules: {} }, JSON.parse(json)); save(); },

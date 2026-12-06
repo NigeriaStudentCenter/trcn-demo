@@ -224,9 +224,9 @@ function namesMatch(a, b) {
 const myStage = () => store.stage();
 const calcCredits = p => p.creditsByStage ? p.creditsByStage[myStage()] : p.estimatedCredits;
 const badge = p => p.approvedCredits != null
-  ? `<span class="badge done">TRCN Approved: ${p.approvedCredits} credits</span>`
+  ? `<span class="badge done">TRCN Approved: ${p.approvedCredits} PCU</span>`
   : `<span class="badge" title="TRCN formula: 1 credit unit per hour of training. TRCN confirms the value when it approves the programme.">${calcCredits(p)} credit units${p.creditsByStage ? ` at ${myStage()} stage` : ""} · pending TRCN approval</span>`;
-const FORMULA = `TRCN's formula: credit units are the hours of qualitative training (for example, a 4-day workshop of 7 hours a day = 28 credit units).`;
+const FORMULA = `TRCN's formula: 1 PCU credit point for each hour of qualitative training (for example, a 4-day workshop of 7 hours a day = 28 credit units, and TRCN's own 10-hour online course carries 10 PCU).`;
 async function viewProgrammes() {
   D.app.innerHTML = page("", "Programmes and TRCN credits", `<p class="muted">Loading…</p>`);
   let list;
@@ -268,7 +268,7 @@ async function viewProgramme(id) {
   const STG = ["Beginner", "Proficient", "Mentor", "Distinguished"];
   const calcTable = p.hoursBreakdown ? `<details class="card" style="margin-bottom:1.5rem"><summary><b>How the credit units are worked out</b></summary>
       <p class="small">${FORMULA} The hours below come from this programme's content: study time (the module text at 100 words a minute), the video simulations with their pause-point discussions, the knowledge checks (3 minutes a question), and the activities your stage requires.</p>
-      <div class="lms-scroll"><table class="t"><thead><tr><th>Stage</th><th>Study</th><th>Video</th><th>Knowledge checks</th><th>Activities</th><th>Total hours = credit units</th></tr></thead><tbody>
+      <div class="lms-scroll"><table class="t"><thead><tr><th>Stage</th><th>Study</th><th>Video</th><th>Knowledge checks</th><th>Activities</th><th>Total hours = PCU</th></tr></thead><tbody>
       ${STG.map(st => { const h = p.hoursBreakdown[st]; return `<tr${st === myStage() ? ' style="font-weight:700"' : ""}><td>${st}</td><td>${h.study} h</td><td>${h.video} h</td><td>${h.check} h</td><td>${h.activities} h</td><td>${h.total}</td></tr>`; }).join("")}
       </tbody></table></div><p class="muted small">Totals are rounded down to whole hours. TRCN confirms the official credit value when it approves the programme.</p></details>`
     : p.course === "ske" ? `<p class="muted small">${FORMULA} The SKE course is planned at about 20 study hours for each of its 11 sessions.</p>` : "";
@@ -281,18 +281,97 @@ async function viewProgramme(id) {
   const link = m => p.course === "ske" ? `#/ske/${m.id}` : `#/module/${m.id}`;
   body.innerHTML = `
     <div class="card"><h3>Certificate requirements</h3>
-      <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}</li>`).join("")}</ul>
+      <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}${g.key === "reflection" ? ` · <a href="#/reflection/${D.esc(id)}">${g.ok ? "view or edit" : "write your journal"}</a>` : ""}${g.key === "final" && !g.ok ? ` · <a href="#/assessment/${D.esc(id)}">take the final assessment</a>` : ""}${g.key === "evaluation" && !g.ok ? ` · <a href="#/evaluation/${D.esc(id)}">complete the survey</a>` : ""}</li>`).join("")}</ul>
+      <p class="muted small">These are TRCN's 2026 rules for earning PCU credit points on an accredited provider course: module assessments at 70%+, a course reflection journal, a final assessment at 70%+ and a course evaluation survey.</p>
       <div id="certArea">${st.certificate ? `<a class="btn btn-primary" href="#/certificate/${D.esc(st.certificate.id)}">View your certificate →</a>` : st.eligible ? `<button class="btn btn-primary" id="issueBtn">Get my certificate</button>` : `<p class="muted small">Complete the requirements above to unlock your certificate.</p>`}</div>
     </div>
     <div class="card" style="margin-top:1.5rem"><h3>${p.course === "ske" ? "Parts" : "Modules"}</h3>
       <ul class="lms-list">${st.modules.map(m => `<li>${m.done ? "✅" : "⬜"} <a href="${link(m)}">${D.esc(m.id)}</a>${m.score != null ? ` <span class="muted small">knowledge check ${m.score}%</span>` : ""}</li>`).join("")}</ul>
-      ${p.course !== "ske" ? `<p class="muted small">Your stage is <b>${D.esc(st.stage)}</b>. A module is complete when the activities for your stage are ticked and you score 80%+ on its knowledge check.</p>` : ""}
+      ${p.course !== "ske" ? `<p class="muted small">Your stage is <b>${D.esc(st.stage)}</b>. A module is complete when the activities for your stage are ticked and you score 70%+ on its module assessment (knowledge check).</p>` : ""}
     </div>`;
   const ib = D.$("#issueBtn");
   if (ib) ib.onclick = async () => {
     busy(ib, true, "Issuing…");
     try { const r = await api("POST", "/certificates", { programmeId: id }); location.hash = `#/certificate/${r.certificate.certificateId}`; }
     catch (e) { fail(D.$("#certArea"), e); }
+  };
+}
+
+// ---------- TRCN completion tasks: reflection journal, final assessment, evaluation ----------
+const wc = t => (t.match(/[A-Za-z\u00C0-\u024F']+/g) || []).length;
+const progTitle = async id => ((await api("GET", "/programmes")).programmes.find(x => x.id === id) || { title: id }).title;
+async function viewReflection(id) {
+  if (!tok()) return viewSignIn(`#/reflection/${id}`);
+  D.app.innerHTML = page(`<a href="#/programme/${D.esc(id)}">${D.esc(id)}</a>`, "Course reflection journal", `<p class="muted">Loading…</p>`);
+  const [title, r] = await Promise.all([progTitle(id), api("GET", `/programmes/${id}/reflection`)]);
+  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a> / <a href="#/programme/${D.esc(id)}">${D.esc(id)}</a>`, "Course reflection journal", `
+    <div class="card"><p>Write about <b>${D.esc(title)}</b> in your own words (at least 250 words). These prompts help:</p>
+      <ol class="small"><li>What were the two or three most useful ideas for your classroom or school?</li><li>What did you try with your learners or colleagues, and what happened?</li><li>What evidence shows a change (pupils' work, records, feedback)?</li><li>What will you do differently from now on, and how will you know it is working?</li></ol>
+      <p class="muted small">Do not name pupils or describe any real safeguarding case. Use codes such as "Pupil A".</p>
+      <textarea id="rText" rows="16" class="lms-text">${D.esc(r.reflection?.text || "")}</textarea>
+      <p class="small"><span id="rCount"></span></p>
+      <button class="btn btn-primary" id="rSave">Submit journal</button> <span id="rMsg" class="small"></span></div>`);
+  const upd = () => { const n = wc(D.$("#rText").value); D.$("#rCount").textContent = `${n} words${n < 250 ? ` (${250 - n} more needed)` : " ✓"}`; };
+  D.$("#rText").oninput = upd; upd();
+  D.$("#rSave").onclick = async () => {
+    try { await api("PUT", `/programmes/${id}/reflection`, { text: D.$("#rText").value }); location.hash = `#/programme/${id}`; }
+    catch (e) { D.$("#rMsg").textContent = e.message; }
+  };
+}
+async function viewAssessment(id) {
+  if (!tok()) return viewSignIn(`#/assessment/${id}`);
+  const title = await progTitle(id);
+  const hist = (await api("GET", `/programmes/${id}/assessment`)).attempts.filter(a => a.submitted_at);
+  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a> / <a href="#/programme/${D.esc(id)}">${D.esc(id)}</a>`, "Final assessment", `
+    <div class="card" id="aIntro"><p><b>${D.esc(title)}</b></p>
+      <ul class="small"><li>Up to 30 questions drawn from this programme's modules. Answer each one in a sentence or two, in your own words.</li>
+      <li>You need <b>70% or more</b> to pass. Answers are marked on the server when you submit, so please do not refresh the page while it is marking.</li>
+      <li>You have 2 hours, and up to 3 attempts in 24 hours. Your best score counts.</li></ul>
+      ${hist.length ? `<p class="small">Previous attempts: ${hist.map(a => `${a.score}% (${D.esc(fmtDate(a.submitted_at))})`).join(" · ")}</p>` : ""}
+      <button class="btn btn-primary" id="aStart">Start the assessment</button> <span id="aMsg" class="small"></span></div>
+    <div id="aBody"></div>`);
+  D.$("#aStart").onclick = async () => {
+    busy(D.$("#aStart"), true, "Preparing…");
+    let a;
+    try { a = await api("POST", `/programmes/${id}/assessment/start`); } catch (e) { D.$("#aMsg").textContent = e.message; return busy(D.$("#aStart"), false, "Start the assessment"); }
+    D.$("#aIntro").hidden = true;
+    const key = `trcn-att-${a.attemptId}`;
+    let saved = []; try { saved = JSON.parse(localStorage.getItem(key)) || []; } catch {}
+    D.$("#aBody").innerHTML = `<form id="aForm" class="card"><p class="muted small">Time allowed until ${D.esc(new Date(a.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}. Your answers are kept on this device as you type.</p>
+      ${a.questions.map((x, i) => `<div class="lms-q"><p><b>${x.n}.</b> ${D.esc(x.q)} <span class="muted small">(module ${D.esc(x.module)})</span></p><textarea rows="3" data-i="${i}" class="lms-text">${D.esc(saved[i] || "")}</textarea></div>`).join("")}
+      <button class="btn btn-primary" id="aSubmit">Submit for marking</button> <span id="aSubMsg" class="small"></span></form>`;
+    const boxes = [...D.app.querySelectorAll("textarea[data-i]")];
+    boxes.forEach(t => t.oninput = () => { try { localStorage.setItem(key, JSON.stringify(boxes.map(b => b.value))); } catch {} });
+    D.$("#aForm").onsubmit = async e => {
+      e.preventDefault();
+      const blank = boxes.filter(b => !b.value.trim()).length;
+      if (blank && !confirm(`${blank} question(s) are blank and will be marked wrong. Submit anyway?`)) return;
+      busy(D.$("#aSubmit"), true, "Marking… this can take up to a minute");
+      try {
+        const r = await api("POST", `/assessments/${a.attemptId}/submit`, { answers: boxes.map(b => b.value) });
+        try { localStorage.removeItem(key); } catch {}
+        D.$("#aBody").innerHTML = `${notice(r.passed ? `✅ <b>Passed: ${r.score}%.</b> Well done.` : `<b>${r.score}%.</b> The pass mark is ${r.pass}%. Review the feedback below and the modules, then try again.`, r.passed ? "good" : "warn")}
+          <div class="card">${r.results.map(x => `<div class="lms-q"><p>${x.correct ? "✅" : "❌"} <b>${x.n}.</b> ${D.esc(x.q)}</p><p class="small muted">Your answer: ${D.esc(x.answer || "(blank)")}</p><p class="small">${D.esc(x.feedback)}</p></div>`).join("")}</div>
+          <p><a class="btn btn-primary" href="#/programme/${D.esc(id)}">Back to the programme</a></p>`;
+        window.scrollTo(0, 0);
+      } catch (err) { D.$("#aSubMsg").textContent = err.message; busy(D.$("#aSubmit"), false, "Submit for marking"); }
+    };
+  };
+}
+const EVAL = [["content", "The content was accurate and up to date"], ["relevance", "It was relevant to my work in Nigerian schools"], ["practical", "I can use what I learned in my classroom or school"], ["materials", "The examples, animations and templates were helpful"], ["platform", "The website was easy to use on my device"], ["recommend", "I would recommend this programme to a colleague"]];
+async function viewEvaluation(id) {
+  if (!tok()) return viewSignIn(`#/evaluation/${id}`);
+  const title = await progTitle(id);
+  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a> / <a href="#/programme/${D.esc(id)}">${D.esc(id)}</a>`, "Course evaluation survey", `
+    <form id="eForm" class="card"><p><b>${D.esc(title)}</b>: 1 = strongly disagree, 5 = strongly agree.</p>
+      ${EVAL.map(([k, q]) => `<fieldset class="lms-rate"><legend>${D.esc(q)}</legend>${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="${k}" value="${v}" required> ${v}</label>`).join("")}</fieldset>`).join("")}
+      <label class="lms-label">Anything else you would like to tell us? (optional)<textarea name="comment" rows="4" class="lms-text" maxlength="2000"></textarea></label>
+      <button class="btn btn-primary">Submit survey</button> <span id="eMsg" class="small"></span></form>`);
+  D.$("#eForm").onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try { await api("PUT", `/programmes/${id}/evaluation`, { ratings: Object.fromEntries(EVAL.map(([k]) => [k, f.get(k)])), comment: f.get("comment") }); location.hash = `#/programme/${id}`; }
+    catch (err) { D.$("#eMsg").textContent = err.message; }
   };
 }
 
@@ -350,7 +429,7 @@ async function viewMcpd() {
 
 // ---------- certificate and verification ----------
 function certificateHtml(c) {
-  const credits = c.credits != null ? `${c.credits} TRCN MCPD credits${c.trcnCourseCode ? ` · Course code ${D.esc(c.trcnCourseCode)}` : ""}` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units (TRCN formula), pending TRCN approval`;
+  const credits = c.credits != null ? `${c.credits} TRCN PCU credit points${c.trcnCourseCode ? ` · Course code ${D.esc(c.trcnCourseCode)}` : ""}` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units (TRCN formula), pending TRCN approval`;
   return `<div class="cert" id="cert">
     <div class="cert-inner">
       <div class="cert-top"><span>${D.esc(c.providerName)}</span><span>${c.providerId ? `MCPD Provider No. ${D.esc(c.providerId)}` : "MCPD provider accreditation number pending"}</span></div>
@@ -408,7 +487,7 @@ async function viewAdmin(tab = "overview") {
   if (!tok()) return viewSignIn("#/admin");
   if (!ME) try { ME = await api("GET", "/me"); } catch { return viewSignIn("#/admin"); }
   if (!ME.user.isAdmin) return D.app.innerHTML = page("", "Provider admin", notice("This area is for the course provider's administrators."));
-  const tabs = { overview: "Overview", programmes: "Programmes & credits", learners: "Learners", export: "TRCN export", settings: "Settings" };
+  const tabs = { overview: "Overview", programmes: "Programmes & credits", learners: "Learners", evaluations: "Evaluations", export: "TRCN export", settings: "Settings" };
   D.app.innerHTML = page("", "Provider admin", `<nav class="lms-tabs">${Object.entries(tabs).map(([k, v]) => `<a href="#/admin/${k}" class="${k === tab ? "on" : ""}">${v}</a>`).join("")}</nav><div id="adm"><p class="muted">Loading…</p></div>`);
   const el = D.$("#adm");
   try {
@@ -416,6 +495,7 @@ async function viewAdmin(tab = "overview") {
     if (tab === "programmes") return adminProgrammes(el);
     if (tab === "learners") return adminLearners(el);
     if (tab === "export") return adminExport(el);
+    if (tab === "evaluations") return adminEvals(el);
     if (tab === "settings") return adminSettings(el);
     if (tab.startsWith("learner-")) return adminLearner(el, tab.slice(8));
   } catch (e) { fail(el, e); }
@@ -483,6 +563,13 @@ async function adminLearner(el, id) {
     await api("POST", `/admin/certificates/${b.dataset.revoke}/revoke`, { reason }); adminLearner(el, id);
   });
 }
+async function adminEvals(el) {
+  const r = await api("GET", "/admin/evaluations");
+  if (!r.programmes.length) return el.innerHTML = notice("No evaluation surveys yet.");
+  el.innerHTML = `<div class="lms-scroll"><table class="t lms-table"><thead><tr><th>Programme</th><th>Responses</th>${EVAL.map(([, q]) => `<th class="small">${D.esc(q)}</th>`).join("")}</tr></thead><tbody>
+    ${r.programmes.map(p => `<tr><td><b>${D.esc(p.id)}</b></td><td>${p.n}</td>${EVAL.map(([k]) => `<td>${p.averages[k]} / 5</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${r.programmes.map(p => p.comments.length ? `<div class="card" style="margin-top:1rem"><h4>${D.esc(p.id)}: recent comments</h4><ul class="small">${p.comments.map(c => `<li>${D.esc(c.text)} <span class="muted">(${D.esc(fmtDate(c.at))})</span></li>`).join("")}</ul></div>` : "").join("")}`;
+}
 async function adminExport(el) {
   const list = (await api("GET", "/programmes")).programmes;
   el.innerHTML = `<div class="card"><h3>Export completions for the TRCN MCPD provider portal</h3>
@@ -514,7 +601,7 @@ async function adminSettings(el) {
   el.innerHTML = `<form id="setForm" class="card lms-form">
     ${f("provider_name", "Provider name (printed on certificates)")}
     ${f("provider_id", "TRCN MCPD Provider Accreditation number", "Printed on every certificate. Leave blank until TRCN gives you the number.")}
-    ${f("pass_mark", "Pass mark: average knowledge-check score (%)", "", "number")}
+    ${f("pass_mark", "Final assessment pass mark (%)", "TRCN's 2026 rule for accredited provider courses is 70%.", "number")}
     ${f("credit_rate", "Credit units per hour of training", "TRCN's formula is 1 credit unit per hour of qualitative training. Leave this at 1 unless TRCN tells you otherwise.", "number")}
     ${["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM", "STAKEHOLDER"].map(c => f(`cap_${c}`, `Estimate cap for ${CATS[c]} (credits)`, "", "number")).join("")}
     <label class="lms-label">Require a confirmed TRCN registration before a certificate<select name="require_trcn"><option value="true" ${s.require_trcn !== "false" ? "selected" : ""}>Yes</option><option value="false" ${s.require_trcn === "false" ? "selected" : ""}>No</option></select></label>
@@ -544,9 +631,9 @@ export const lms = {
   },
   // Returns true if the route was handled here.
   route(a, b) {
-    const routes = { account: viewAccount, mcpd: viewMcpd, programmes: viewProgrammes, programme: viewProgramme, certificate: viewCertificate, verify: viewVerify, admin: viewAdmin };
+    const routes = { account: viewAccount, mcpd: viewMcpd, reflection: viewReflection, assessment: viewAssessment, evaluation: viewEvaluation, programmes: viewProgrammes, programme: viewProgramme, certificate: viewCertificate, verify: viewVerify, admin: viewAdmin };
     if (!routes[a]) return false;
-    D.setNav(["programmes", "programme", "mcpd"].includes(a) ? "programmes" : a === "account" ? "account" : "");
+    D.setNav(["programmes", "programme", "mcpd", "reflection", "assessment", "evaluation"].includes(a) ? "programmes" : a === "account" ? "account" : "");
     D.bg?.setMode?.("calm");
     if (!enabled()) { D.app.innerHTML = disabledPage(); return true; }
     routes[a](b ? decodeURIComponent(b) : undefined);

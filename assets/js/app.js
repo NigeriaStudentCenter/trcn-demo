@@ -422,7 +422,7 @@ function secQuiz(m) {
   return `<section class="msec" id="sec-8">${secHead(8, "Knowledge check and glossary")}
     <div style="display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem">
       <div class="score-ring" id="scoreRing" style="--v:${score ?? 0}"><span>${score === null ? "–" : score + "%"}</span></div>
-      <div><h3 style="margin:0">Pass mark 80%</h3><p class="muted small" style="margin:.2rem 0 0" id="scoreMsg">${scoreMsg(score, qs.length, saved)}</p></div>
+      <div><h3 style="margin:0">Pass mark 70%</h3><p class="muted small" style="margin:.2rem 0 0" id="scoreMsg">${scoreMsg(score, qs.length, saved)}</p></div>
     </div>
     <div class="quiz">${qs.map((q, i) => {
       const s = saved[i] || {};
@@ -446,7 +446,7 @@ function secQuiz(m) {
 function scoreMsg(score, total, saved) {
   const marked = Object.values(saved).filter(x => x.result).length;
   if (score === null) return `${marked} of ${total} questions marked. Answer and mark every question to get your score.`;
-  return score >= 80 ? "Passed. Your score is recorded on the sign-off sheet." : "Not yet at the pass mark. Review the module and try again.";
+  return score >= 70 ? "Passed. Your score is recorded on the sign-off sheet." : "Not yet at the pass mark. Review the module and try again.";
 }
 function bindQuiz(m) {
   $$(".qcard", app).forEach(card => {
@@ -510,7 +510,7 @@ function secSignoff(m, stage) {
           <td style="white-space:pre-wrap;font-size:.85rem">${esc(evNotes(r)) || `<span style="color:#8aa99a">${esc(r.evidence)}</span>`}</td>
           <td><select data-f="met${k}"><option></option>${["Yes", "No"].map(o => `<option ${so["met" + k] === o ? "selected" : ""}>${o}</option>`).join("")}</select></td></tr>`).join("")}
       </tbody></table>
-      <p><b>Knowledge check score:</b> <input type="text" id="soScore" data-f="score" value="${esc(so.score ?? (score ?? ""))}" style="width:5rem;display:inline-block"> % (pass mark 80%)</p>
+      <p><b>Knowledge check score:</b> <input type="text" id="soScore" data-f="score" value="${esc(so.score ?? (score ?? ""))}" style="width:5rem;display:inline-block"> % (pass mark 70%)</p>
       <div class="outcome-opts"><b>Outcome</b>
         ${["Met at stage claimed", "Met at a different stage", "Not yet met"].map(o => `<label><input type="radio" name="outcome" value="${o}" ${so.outcome === o ? "checked" : ""}> ${o}</label>`).join("")}
         <label>Stage awarded / evidence still needed: ${f("outcomeNote", "")}</label>
@@ -624,7 +624,7 @@ function viewAbout() {
 Use the **Teaching / Leadership** switch at the top to move between them. Your progress in each is saved separately.
 
 ### How it is assessed
-Each module ends with an **assessor sign-off**. Complete the activities for your career stage and every stage below it, record your evidence, pass the knowledge check (80%), then ask a qualified assessor to review your evidence and sign. Outcomes are *Met at stage claimed*, *Met at a different stage*, or *Not yet met*.
+Each module ends with an **assessor sign-off**. Complete the activities for your career stage and every stage below it, record your evidence, pass the knowledge check (70%, as TRCN requires for each module assessment), then ask a qualified assessor to review your evidence and sign. Outcomes are *Met at stage claimed*, *Met at a different stage*, or *Not yet met*.
 
 ### Languages
 The English text is the master edition. Each module includes a draft glossary in **Hausa, Yoruba and Igbo** for the language panels; terms marked “panel to agree” are awaiting panel decisions. Full translations will follow panel review, back-translation and piloting.

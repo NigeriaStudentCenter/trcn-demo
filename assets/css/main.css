@@ -471,3 +471,8 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
 .mcpd-bar i.ok, .key.ok { background: var(--green-2); }
 .mcpd-bar i.pend, .key.pend { background: rgba(251, 191, 36, .55); }
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; }
+.lms-text { display: block; width: 100%; padding: .7rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--text); font: inherit; line-height: 1.5; }
+.lms-q { padding: .6rem 0 1rem; border-bottom: 1px solid var(--line); }
+.lms-rate { border: 1px solid var(--line); border-radius: 12px; padding: .6rem 1rem; margin: 0 0 .8rem; }
+.lms-rate legend { padding: 0 .3rem; font-weight: 600; }
+.lms-rate label { margin-right: 1.2rem; white-space: nowrap; }
