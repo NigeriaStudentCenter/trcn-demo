@@ -465,3 +465,9 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
 .mainnav a { white-space: nowrap; }
 @media (max-width: 1360px) { .brand-text small { display: none; } .mainnav { gap: .1rem; } .mainnav a { padding-left: .6rem; padding-right: .6rem; } }
 @media (max-width: 600px) { .account-btn { display: none; } }
+.mcpd-row { margin: 0 0 1rem; }
+.mcpd-bar { height: 12px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; display: flex; margin-top: .4rem; }
+.mcpd-bar i { display: block; height: 100%; }
+.mcpd-bar i.ok, .key.ok { background: var(--green-2); }
+.mcpd-bar i.pend, .key.pend { background: rgba(251, 191, 36, .55); }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; }

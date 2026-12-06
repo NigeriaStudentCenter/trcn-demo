@@ -161,6 +161,7 @@ async function viewAccount() {
         <form id="profileForm" class="lms-form">
           <label class="lms-label">Full name (as it should appear on certificates)<input id="pName" value="${D.esc(u.name)}" required maxlength="120"></label>
           <label class="lms-label">State<select id="pState"><option value="">Choose…</option>${STATES.map(s => `<option ${s === u.state ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+          <label class="lms-label">I teach in<select id="pLevel"><option value="">Choose…</option>${["Primary", "Secondary", "Tertiary"].map(l => `<option ${l === u.level ? "selected" : ""}>${l}</option>`).join("")}</select><span class="muted small">TRCN's minimum credits differ slightly for tertiary teachers.</span></label>
           <label class="lms-label">School<input id="pSchool" value="${D.esc(u.school)}" maxlength="160"></label>
           <label class="lms-label">Phone (optional)<input id="pPhone" value="${D.esc(u.phone)}" maxlength="30" inputmode="tel"></label>
           <p class="muted small">Email: ${D.esc(u.email)}</p>
@@ -178,7 +179,7 @@ async function viewAccount() {
       </div>
     </div>
     <div class="card" style="margin-top:1.5rem"><h3>My certificates</h3><div id="myCerts"><p class="muted">Loading…</p></div>
-      <p><a class="btn btn-primary" href="#/programmes">See my programmes and credits →</a></p></div>
+      <p><a class="btn btn-primary" href="#/mcpd">My MCPD credits (3-year record) →</a> <a class="btn" href="#/programmes">Programmes →</a></p></div>
     <div class="card" style="margin-top:1.5rem">
       <h3>Progress</h3><p class="muted small" id="syncNote">Your progress is saved on this device and copied to your account.</p>
       <button class="btn" id="syncBtn">Sync now</button>
@@ -190,7 +191,7 @@ async function viewAccount() {
     </div>`);
   D.$("#profileForm").onsubmit = async e => {
     e.preventDefault(); busy(D.$("#saveProfile"), true);
-    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value }); D.$("#profileMsg").textContent = "✓ Saved"; paintAccountBtn(); }
+    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, level: D.$("#pLevel").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value }); D.$("#profileMsg").textContent = "✓ Saved"; paintAccountBtn(); }
     catch (err) { D.$("#profileMsg").textContent = err.message; }
     busy(D.$("#saveProfile"), false);
   };
@@ -210,7 +211,7 @@ async function viewAccount() {
   try {
     const { certificates } = await api("GET", "/my/certificates");
     const live = certificates.filter(c => !c.revoked);
-    D.$("#myCerts").innerHTML = live.length ? `<ul class="lms-list">${live.map(c => `<li><a href="#/certificate/${D.esc(c.certificateId)}">🎓 ${D.esc(c.programmeTitle)}</a> <span class="muted small">${D.esc(fmtDate(c.issuedAt))} · ${c.credits != null ? `${c.credits} TRCN credits` : "credits pending TRCN approval"}</span></li>`).join("")}</ul>` : `<p class="muted">No certificates yet. Complete a programme to earn one.</p>`;
+    D.$("#myCerts").innerHTML = live.length ? `<ul class="lms-list">${live.map(c => `<li><a href="#/certificate/${D.esc(c.certificateId)}">🎓 ${D.esc(c.programmeTitle)}</a> <span class="muted small">${D.esc(fmtDate(c.issuedAt))} · ${c.credits != null ? `${c.credits} TRCN credits` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units, pending TRCN approval`}</span></li>`).join("")}</ul>` : `<p class="muted">No certificates yet. Complete a programme to earn one.</p>`;
   } catch (e) { fail(D.$("#myCerts"), e); }
 }
 function namesMatch(a, b) {
@@ -220,9 +221,12 @@ function namesMatch(a, b) {
 }
 
 // ---------- programmes ----------
+const myStage = () => store.stage();
+const calcCredits = p => p.creditsByStage ? p.creditsByStage[myStage()] : p.estimatedCredits;
 const badge = p => p.approvedCredits != null
   ? `<span class="badge done">TRCN Approved: ${p.approvedCredits} credits</span>`
-  : `<span class="badge" title="Worked out from the programme's contact hours. TRCN sets the final value when it approves the programme.">Estimated: ${p.estimatedCredits} credits · pending TRCN approval</span>`;
+  : `<span class="badge" title="TRCN formula: 1 credit unit per hour of training. TRCN confirms the value when it approves the programme.">${calcCredits(p)} credit units${p.creditsByStage ? ` at ${myStage()} stage` : ""} · pending TRCN approval</span>`;
+const FORMULA = `TRCN's formula: credit units are the hours of qualitative training (for example, a 4-day workshop of 7 hours a day = 28 credit units).`;
 async function viewProgrammes() {
   D.app.innerHTML = page("", "Programmes and TRCN credits", `<p class="muted">Loading…</p>`);
   let list;
@@ -240,7 +244,7 @@ async function viewProgrammes() {
           <div>${badge(p)}</div>
           <div class="row" id="pst-${D.esc(p.id)}"><span class="muted small">${tok() ? "Checking progress…" : ""}</span><span>Open →</span></div>
         </a>`).join("")}</div>`).join("")}
-    <p class="muted small" style="margin-top:2rem">TRCN assigns the official credit value for each programme when it approves it. Until then, the estimate is worked out from the programme's contact hours. Only TRCN-approved programmes count towards your MCPD credits, and your credits are added to your TRCN profile after the provider submits your completion to TRCN.</p>`,
+    <p class="muted small" style="margin-top:2rem">${FORMULA} Credit units are worked out for the stage you are working at (change it from the top bar), because higher stages include more activities. TRCN confirms the official value for each programme when it approves it. Only TRCN-approved programmes count towards your MCPD credits, and your credits are added to your TRCN profile after the provider submits your completion to TRCN.</p>`,
     "Each programme leads to a certificate. Credits count towards your TRCN Mandatory Continuing Professional Development (MCPD) requirement once TRCN approves the programme.");
   if (!tok()) return;
   for (const p of list) {
@@ -257,11 +261,18 @@ async function viewProgramme(id) {
   try { p = (await api("GET", "/programmes")).programmes.find(x => x.id === id); } catch (e) { return fail(D.$(".lms"), e); }
   if (!p) return D.app.innerHTML = page(`<a href="#/programmes">Programmes</a>`, "Not found", "");
   const facts = `<div class="lms-facts">
-      <div><b>${p.approvedCredits != null ? p.approvedCredits : p.estimatedCredits}</b><span>${p.approvedCredits != null ? "TRCN-approved credits" : "estimated credits (pending TRCN approval)"}</span></div>
-      <div><b>${p.contactHours} h</b><span>contact hours</span></div>
+      <div><b>${p.approvedCredits != null ? p.approvedCredits : calcCredits(p)}</b><span>${p.approvedCredits != null ? "TRCN-approved credits" : `credit units${p.creditsByStage ? ` at ${D.esc(myStage())} stage` : ""} (pending TRCN approval)`}</span></div>
+      <div><b>${p.hoursBreakdown ? p.hoursBreakdown[myStage()].total : p.contactHours} h</b><span>hours of training</span></div>
       <div><b>${p.moduleCount}</b><span>${p.course === "ske" ? "parts" : "modules"}</span></div>
       <div><b>${D.esc(CATS[p.category] || p.category)}</b><span>${D.esc(MODES[p.deliveryMode] || p.deliveryMode)}${p.trcnCourseCode ? ` · TRCN code ${D.esc(p.trcnCourseCode)}` : ""}</span></div></div>`;
-  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a> / ${D.esc(p.id)}`, D.esc(p.title), `${facts}<div id="progBody"></div>`);
+  const STG = ["Beginner", "Proficient", "Mentor", "Distinguished"];
+  const calcTable = p.hoursBreakdown ? `<details class="card" style="margin-bottom:1.5rem"><summary><b>How the credit units are worked out</b></summary>
+      <p class="small">${FORMULA} The hours below come from this programme's content: study time (the module text at 100 words a minute), the video simulations with their pause-point discussions, the knowledge checks (3 minutes a question), and the activities your stage requires.</p>
+      <div class="lms-scroll"><table class="t"><thead><tr><th>Stage</th><th>Study</th><th>Video</th><th>Knowledge checks</th><th>Activities</th><th>Total hours = credit units</th></tr></thead><tbody>
+      ${STG.map(st => { const h = p.hoursBreakdown[st]; return `<tr${st === myStage() ? ' style="font-weight:700"' : ""}><td>${st}</td><td>${h.study} h</td><td>${h.video} h</td><td>${h.check} h</td><td>${h.activities} h</td><td>${h.total}</td></tr>`; }).join("")}
+      </tbody></table></div><p class="muted small">Totals are rounded down to whole hours. TRCN confirms the official credit value when it approves the programme.</p></details>`
+    : p.course === "ske" ? `<p class="muted small">${FORMULA} The SKE course is planned at about 20 study hours for each of its 11 sessions.</p>` : "";
+  D.app.innerHTML = page(`<a href="#/programmes">Programmes</a> / ${D.esc(p.id)}`, D.esc(p.title), `${facts}${calcTable}<div id="progBody"></div>`);
   const body = D.$("#progBody");
   if (!tok()) { body.innerHTML = notice(`<a href="#/account">Sign in</a> to see what you still need to do for this certificate.`); return; }
   await pushNow().catch(() => {});
@@ -285,9 +296,61 @@ async function viewProgramme(id) {
   };
 }
 
+// ---------- my MCPD record ----------
+const CAT_NAMES = { TRCN_WORKSHOPS: "TRCN capacity building: Workshops & Roundtables", ANNUAL_CONFERENCE: "Annual Conference of Registered Teachers", STAKEHOLDER: "Approved Stakeholders' Seminars & Workshops" };
+async function viewMcpd() {
+  if (!tok()) return viewSignIn("#/mcpd");
+  D.app.innerHTML = page(`<a href="#/account">My account</a>`, "My MCPD credits", `<p class="muted">Loading…</p>`);
+  let r;
+  try { r = await api("GET", "/me/mcpd"); } catch (e) { return fail(D.$(".lms"), e); }
+  const total = k => r.categories.reduce((a, c) => a + c[k], 0);
+  const bar = (c) => {
+    const pct = x => Math.min(100, Math.round(100 * x / Math.max(1, c.required)));
+    return `<div class="mcpd-bar"><i class="ok" style="width:${pct(c.confirmed)}%"></i><i class="pend" style="width:${Math.min(100 - pct(c.confirmed), pct(c.pending + c.selfRecorded))}%"></i></div>`;
+  };
+  const statusLabel = { APPROVED: "✅ TRCN-approved programme", PENDING_TRCN_APPROVAL: "⏳ programme pending TRCN approval", SELF_RECORDED: "📝 recorded by you" };
+  D.app.innerHTML = page(`<a href="#/account">My account</a>`, "My MCPD credits", `
+    <div class="lms-facts">
+      <div><b>${total("confirmed")}</b><span>credits from TRCN-approved programmes on this platform</span></div>
+      <div><b>${total("pending")}</b><span>credit units from programmes pending TRCN approval</span></div>
+      <div><b>${total("selfRecorded")}</b><span>credit units you recorded from other activities</span></div>
+      <div><b>${r.minimum}</b><span>TRCN minimum within ${r.periodYears} years (${D.esc(r.level)})</span></div>
+    </div>
+    <div class="card"><h3>Your progress by TRCN category <span class="muted small">(since ${D.esc(fmtDate(r.since))})</span></h3>
+      ${r.categories.map(c => `<div class="mcpd-row"><div><b>${D.esc(c.name)}</b><span class="muted small"> · ${c.confirmed + c.pending + c.selfRecorded} of ${c.required} minimum</span></div>${bar(c)}</div>`).join("")}
+      <p class="muted small"><span class="key ok"></span> confirmed &nbsp; <span class="key pend"></span> pending approval or recorded by you. ${D.esc(r.formula || "")}</p>
+      <p class="muted small">Minimums are from TRCN's Professional Standards for Nigerian Teachers (Table 1). Only TRCN can confirm your official total: check your MCPD record on the TRCN teachers' portal. Programmes on this platform count as approved stakeholders' programmes once TRCN approves them.</p></div>
+    <div class="card" style="margin-top:1.5rem"><h3>Record another activity</h3>
+      <p class="small muted">Keep track of TRCN workshops, the annual conference or other approved programmes you attended elsewhere. Credit units are worked out with TRCN's formula: hours of training.</p>
+      <form id="mcpdForm" class="lms-form grid-2">
+        <label class="lms-label">Activity title<input name="title" required maxlength="160" placeholder="e.g. TRCN capacity-building workshop on assessment"></label>
+        <label class="lms-label">Category<select name="category">${Object.entries(CAT_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+        <label class="lms-label">Organiser<input name="provider" maxlength="160" placeholder="e.g. TRCN Kaduna State Office"></label>
+        <label class="lms-label">Date<input name="date" type="date" required max="${new Date().toISOString().slice(0, 10)}"></label>
+        <label class="lms-label">Days<input id="mDays" type="number" min="0" step="1" value="1"></label>
+        <label class="lms-label">Hours of training per day<input id="mHpd" type="number" min="0" step="0.5" value="7"></label>
+        <label class="lms-label">Total hours of training<input name="hours" id="mHours" type="number" min="0.5" step="0.5" value="7" required><span class="muted small" id="mCalc"></span></label>
+        <label class="lms-label">Evidence you hold<input name="evidence" maxlength="300" placeholder="e.g. Certificate of attendance no. 2381"></label>
+        <div><button class="btn btn-primary">Add to my record</button> <span id="mcpdMsg" class="small"></span></div>
+      </form></div>
+    <div class="card" style="margin-top:1.5rem"><h3>Activities in this period</h3>
+      ${r.items.length ? `<div class="lms-scroll"><table class="t"><thead><tr><th>Date</th><th>Activity</th><th>Category</th><th>Hours</th><th>Credit units</th><th>Status</th><th></th></tr></thead><tbody>
+      ${r.items.map(i => `<tr><td class="small">${D.esc(fmtDate(i.date))}</td><td>${i.source === "platform" ? `<a href="#/certificate/${D.esc(i.id)}">${D.esc(i.title)}</a>` : D.esc(i.title)}${i.provider ? `<br><span class="muted small">${D.esc(i.provider)}</span>` : ""}</td><td class="small">${D.esc(CAT_NAMES[i.category] || i.category)}</td><td>${D.esc(i.hours)}</td><td><b>${i.credits}</b></td><td class="small">${statusLabel[i.status]}</td><td>${i.source === "self" ? `<button class="btn" data-del="${D.esc(i.id)}">Remove</button>` : ""}</td></tr>`).join("")}
+      </tbody></table></div>` : `<p class="muted">Nothing yet. Complete a programme or record an activity above.</p>`}</div>`,
+    "Track your credits towards TRCN's Mandatory Continuing Professional Development minimum.");
+  const calc = () => { const h = (+D.$("#mDays").value || 0) * (+D.$("#mHpd").value || 0); if (h) D.$("#mHours").value = h; D.$("#mCalc").textContent = `= ${Math.floor(+D.$("#mHours").value || 0)} credit units`; };
+  D.$("#mDays").oninput = calc; D.$("#mHpd").oninput = calc; D.$("#mHours").oninput = () => { D.$("#mCalc").textContent = `= ${Math.floor(+D.$("#mHours").value || 0)} credit units`; }; calc();
+  D.$("#mcpdForm").onsubmit = async e => {
+    e.preventDefault();
+    try { await api("POST", "/me/mcpd", Object.fromEntries(new FormData(e.target).entries())); viewMcpd(); }
+    catch (err) { D.$("#mcpdMsg").textContent = err.message; }
+  };
+  D.app.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (confirm("Remove this activity from your record?")) { await api("DELETE", `/me/mcpd/${b.dataset.del}`); viewMcpd(); } });
+}
+
 // ---------- certificate and verification ----------
 function certificateHtml(c) {
-  const credits = c.credits != null ? `${c.credits} TRCN MCPD credits${c.trcnCourseCode ? ` · Course code ${D.esc(c.trcnCourseCode)}` : ""}` : `Credits: pending TRCN approval`;
+  const credits = c.credits != null ? `${c.credits} TRCN MCPD credits${c.trcnCourseCode ? ` · Course code ${D.esc(c.trcnCourseCode)}` : ""}` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units (TRCN formula), pending TRCN approval`;
   return `<div class="cert" id="cert">
     <div class="cert-inner">
       <div class="cert-top"><span>${D.esc(c.providerName)}</span><span>${c.providerId ? `MCPD Provider No. ${D.esc(c.providerId)}` : "MCPD provider accreditation number pending"}</span></div>
@@ -297,7 +360,7 @@ function certificateHtml(c) {
       <p class="cert-small">TRCN Registration No. <b>${D.esc(c.trcnRegNo || "—")}</b></p>
       <p class="cert-small">has successfully completed the Mandatory Continuing Professional Development programme</p>
       <h3 class="cert-prog">${D.esc(c.programmeTitle)}</h3>
-      <p class="cert-small">${c.stage ? `at ${D.esc(c.stage)} stage · ` : ""}${D.esc(c.contactHours)} contact hours · ${credits}</p>
+      <p class="cert-small">${c.stage ? `at ${D.esc(c.stage)} stage · ` : ""}${D.esc(c.contactHours)} hours of training · ${credits}</p>
       <div class="cert-foot">
         <div><p class="cert-small">Completed ${D.esc(fmtDate(c.completedAt || c.issuedAt))}</p><p class="cert-small">Certificate ID <b>${D.esc(c.certificateId)}</b></p><p class="cert-tiny">Verification code ${D.esc(c.hash)}</p><p class="cert-tiny">Check this certificate at ${D.esc(c.verifyUrl)}</p></div>
         <div class="cert-qr">${qrSvg(c.verifyUrl)}</div>
@@ -332,8 +395,8 @@ async function viewVerify(id) {
     out.innerHTML = notice(ok ? `✅ <b>Genuine and valid.</b> This certificate was issued by ${D.esc(c.providerName)} and its details have not been changed.` : c.revoked ? `⚠️ <b>No longer valid.</b> ${D.esc(c.revokeReason)}` : `❌ <b>Details do not match our records.</b> Do not accept this certificate.`, ok ? "good" : "bad")
       + `<div class="card" style="margin-top:1rem"><table class="t"><tbody>
         <tr><th>Name</th><td>${D.esc(c.learnerName)}</td></tr><tr><th>TRCN Reg. No.</th><td>${D.esc(c.trcnRegNo || "—")}</td></tr>
-        <tr><th>Programme</th><td>${D.esc(c.programmeTitle)}</td></tr><tr><th>Credits</th><td>${c.credits != null ? `${c.credits} (TRCN approved${c.trcnCourseCode ? `, code ${D.esc(c.trcnCourseCode)}` : ""})` : "Pending TRCN approval"}</td></tr>
-        <tr><th>Contact hours</th><td>${D.esc(c.contactHours)}</td></tr><tr><th>Completed</th><td>${D.esc(fmtDate(c.completedAt || c.issuedAt))}</td></tr>
+        <tr><th>Programme</th><td>${D.esc(c.programmeTitle)}</td></tr><tr><th>Credits</th><td>${c.credits != null ? `${c.credits} (TRCN approved${c.trcnCourseCode ? `, code ${D.esc(c.trcnCourseCode)}` : ""})` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units by TRCN's hours formula, pending TRCN approval`}</td></tr>
+        <tr><th>Hours of training</th><td>${D.esc(c.contactHours)}</td></tr><tr><th>Completed</th><td>${D.esc(fmtDate(c.completedAt || c.issuedAt))}</td></tr>
         <tr><th>Provider</th><td>${D.esc(c.providerName)}${c.providerId ? ` (MCPD Provider No. ${D.esc(c.providerId)})` : ""}</td></tr>
         <tr><th>Verification code</th><td><code>${D.esc(c.hash)}</code></td></tr></tbody></table></div>
         <p class="muted small">To check the teacher's TRCN registration and licence, use TRCN's own <a href="https://trcn.gov.ng/search-register" target="_blank" rel="noopener">register search</a>.</p>`;
@@ -367,10 +430,11 @@ async function adminOverview(el) {
 }
 async function adminProgrammes(el) {
   const list = (await api("GET", "/programmes")).programmes;
-  el.innerHTML = `<p class="muted small">When TRCN approves a programme in the MCPD provider portal, set it to <b>Approved</b> and enter the credit value and course code TRCN assigned. Certificates already issued for that programme are then re-issued automatically with the approved credits.</p>
+  el.innerHTML = `<p class="muted small"><b>Credit units are calculated with TRCN's formula</b> (Professional Standards for Nigerian Teachers, s.7.4): one credit unit per hour of qualitative training, e.g. 4 days × 7 hours = 28. The hours come from each programme's content at each stage. Type a number in <b>Hours</b> only to replace the calculation with your own figure.</p>
+    <p class="muted small">When TRCN approves a programme in the MCPD provider portal, set it to <b>Approved</b> and enter the credit value and course code TRCN assigned. Certificates already issued for that programme are then re-issued automatically with the approved credits.</p>
     <div class="lms-scroll"><table class="t lms-table"><thead><tr><th>Programme</th><th>Hours</th><th>Category</th><th>Delivery</th><th>Cap</th><th>Status</th><th>TRCN code</th><th>Approved credits</th><th>Shows as</th><th></th></tr></thead><tbody>
     ${list.map(p => `<tr data-id="${D.esc(p.id)}"><td><b>${D.esc(p.id)}</b><br><span class="small muted">${D.esc(p.title)}</span></td>
-      <td><input type="number" min="0" name="contactHours" value="${p.contactHours}" style="width:5em"></td>
+      <td><input type="number" min="0" name="contactHours" placeholder="auto" value="${p.hoursBreakdown ? "" : p.contactHours}" style="width:5em">${p.creditsByStage ? `<div class="small muted" style="margin-top:.3rem">B ${p.creditsByStage.Beginner} · P ${p.creditsByStage.Proficient}<br>M ${p.creditsByStage.Mentor} · D ${p.creditsByStage.Distinguished}</div>` : ""}</td>
       <td><select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === p.category ? "selected" : ""}>${v}</option>`).join("")}</select></td>
       <td><select name="deliveryMode">${Object.entries(MODES).map(([k, v]) => `<option value="${k}" ${k === p.deliveryMode ? "selected" : ""}>${v}</option>`).join("")}</select></td>
       <td><input type="number" min="0" name="cap" placeholder="none" style="width:5em"></td>
@@ -451,7 +515,7 @@ async function adminSettings(el) {
     ${f("provider_name", "Provider name (printed on certificates)")}
     ${f("provider_id", "TRCN MCPD Provider Accreditation number", "Printed on every certificate. Leave blank until TRCN gives you the number.")}
     ${f("pass_mark", "Pass mark: average knowledge-check score (%)", "", "number")}
-    ${f("credit_rate", "Estimated credits per contact hour", "Your own planning benchmark for the estimate shown before TRCN approval. TRCN does not publish a formula.", "number")}
+    ${f("credit_rate", "Credit units per hour of training", "TRCN's formula is 1 credit unit per hour of qualitative training. Leave this at 1 unless TRCN tells you otherwise.", "number")}
     ${["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM", "STAKEHOLDER"].map(c => f(`cap_${c}`, `Estimate cap for ${CATS[c]} (credits)`, "", "number")).join("")}
     <label class="lms-label">Require a confirmed TRCN registration before a certificate<select name="require_trcn"><option value="true" ${s.require_trcn !== "false" ? "selected" : ""}>Yes</option><option value="false" ${s.require_trcn === "false" ? "selected" : ""}>No</option></select></label>
     <button class="btn btn-primary">Save settings</button> <span id="setMsg" class="small"></span></form>`;
@@ -480,9 +544,9 @@ export const lms = {
   },
   // Returns true if the route was handled here.
   route(a, b) {
-    const routes = { account: viewAccount, programmes: viewProgrammes, programme: viewProgramme, certificate: viewCertificate, verify: viewVerify, admin: viewAdmin };
+    const routes = { account: viewAccount, mcpd: viewMcpd, programmes: viewProgrammes, programme: viewProgramme, certificate: viewCertificate, verify: viewVerify, admin: viewAdmin };
     if (!routes[a]) return false;
-    D.setNav(a === "programmes" || a === "programme" ? "programmes" : a === "account" ? "account" : "");
+    D.setNav(["programmes", "programme", "mcpd"].includes(a) ? "programmes" : a === "account" ? "account" : "");
     D.bg?.setMode?.("calm");
     if (!enabled()) { D.app.innerHTML = disabledPage(); return true; }
     routes[a](b ? decodeURIComponent(b) : undefined);
