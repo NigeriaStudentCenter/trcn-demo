@@ -1,7 +1,7 @@
 // Offline support. App shell is cached on install; course content is
 // stale-while-revalidate so learners can keep studying without a connection.
 // Bump VERSION whenever shell files change.
-const VERSION = "trcn-v21";
+const VERSION = "trcn-v22";
 // Course content lives in its own cache, kept across versions, so a learner who saved the course for
 // offline use keeps it. It refreshes at most every 12 hours, and not at all when Data Saver is on.
 const CONTENT = "trcn-offline-content";
@@ -20,6 +20,7 @@ const SHELL = [
   "assets/js/classroom2d.js",
   "assets/js/howto.js",
   "assets/js/lms.js",
+  "assets/js/voice.js",
   "assets/vendor/qrcode.esm.js",
   "assets/vendor/marked.esm.js",
   "assets/vendor/purify.es.mjs",

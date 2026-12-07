@@ -7,6 +7,7 @@ import { lite } from "./lite.js";
 import { preHowto, mountAll } from "./howto.js";
 import { askTutor, feedback, gradeQuiz, aiOnline } from "./ai.js";
 import { lms } from "./lms.js";
+import * as tts from "./voice.js";
 
 const CFG = window.TRCN_CONFIG || {};
 const STAGES = ["Beginner", "Proficient", "Mentor", "Distinguished"];
@@ -381,6 +382,7 @@ function secVideo(m) {
         <span class="sp"></span>
         <label class="check sub-lang">${ui("subs")} <select id="vLang" aria-label="${ui("subs")}">${Object.entries(LEARN).map(([k, v]) => `<option value="${k}" ${store.learn() === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label class="check"><input type="checkbox" id="vVoice"> Voice</label>
+        <select id="vWho" class="voice-pick" aria-label="Choose the voice" hidden></select>
         <button class="btn btn-sm" id="vScript">📄 Script</button>
       </div>
       <div class="script" id="script">${v.scenes.map(s => `
@@ -416,15 +418,25 @@ function bindVideo(m) {
 
   // Voice in the learner's language when the device has one; otherwise subtitles only (never English audio
   // over Hausa/Yoruba/Igbo subtitles, which would confuse).
-  const want = SPEECH[store.learn()];
-  const pickVoice = () => ("speechSynthesis" in window ? speechSynthesis.getVoices() : []).find(x => x.lang?.toLowerCase().startsWith(want.slice(0, 2)));
-  function say(text) {
-    if (!voice.checked || !("speechSynthesis" in window)) return;
-    const vo = pickVoice();
-    if (store.learn() !== "en" && !vo) return;
-    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1; u.lang = want; if (vo) u.voice = vo; speechSynthesis.speak(u);
+  // English uses the site-wide voice (a female African English voice where the device has one).
+  const L = store.learn();
+  const pickVoice = () => tts.voiceFor(L);
+  function say(text) { if (voice.checked) tts.speak(text, L); }
+  const who = $("#vWho");
+  function fillVoices() {
+    const list = L === "en" ? tts.englishVoices() : [];
+    who.hidden = !voice.checked || list.length < 2;
+    if (!list.length) return;
+    const cur = tts.voiceFor("en")?.name;
+    who.innerHTML = list.slice(0, 25).map(v => `<option value="${esc(v.name)}" ${v.name === cur ? "selected" : ""}>${esc(v.name.replace(/^(Microsoft|Google|Apple)\s+/, "").replace(/\s*\(.*?\)\s*-?/, " ").trim())} · ${esc(v.lang)}</option>`).join("");
   }
-  voice.addEventListener("change", () => { if (voice.checked && store.learn() !== "en" && !pickVoice()) sub.innerHTML = `<em>${esc(ui("noVoice"))}</em>`; });
+  who.onchange = () => { tts.choose(who.value); tts.speak("Good morning, class.", "en"); };
+  if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", fillVoices);
+  voice.addEventListener("change", () => {
+    fillVoices();
+    if (voice.checked && L !== "en" && !pickVoice()) sub.innerHTML = `<em>${esc(ui("noVoice"))}</em>`;
+    if (!voice.checked) tts.stop();
+  });
   $("#vLang").onchange = e => setLearn(e.target.value);
   function typeText(html, plain) {
     clearInterval(typing); sub.innerHTML = ""; let k = 0;
@@ -557,7 +569,7 @@ function updateScore(m) {
 }
 function bindGlossary(m) {
   $$("#langTabs button").forEach(b => b.onclick = () => { store.setLang(b.dataset.l); const y = scrollY; viewModule(m.id); scrollTo(0, y); });
-  $$("[data-say]", app).forEach(b => b.onclick = () => { if ("speechSynthesis" in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(b.dataset.say)); } });
+  $$("[data-say]", app).forEach(b => b.onclick = () => tts.speak(b.dataset.say, b.dataset.sayLang || "en"));
 }
 
 // ---------- sign-off ----------

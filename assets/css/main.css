@@ -530,3 +530,5 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
   .lang-pill select { max-width: 4.8rem; }
 }
 @media (max-width: 420px) { .brand-text { display: none; } }
+.voice-pick { background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: .15rem .3rem; font: inherit; font-size: .8rem; max-width: 12rem; }
+.voice-pick option { color: #111; }
