@@ -476,3 +476,19 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
 .lms-rate { border: 1px solid var(--line); border-radius: 12px; padding: .6rem 1rem; margin: 0 0 .8rem; }
 .lms-rate legend { padding: 0 .3rem; font-weight: 600; }
 .lms-rate label { margin-right: 1.2rem; white-space: nowrap; }
+/* LMS UX */
+.lms-steps { margin-bottom: 1.5rem !important; }
+.lms-steps-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.lms-steps-head h3 { margin: 0 0 .5rem; }
+.lms-steps ol { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem; }
+.lms-steps li { display: flex; gap: .6rem; align-items: center; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.15); font-weight: 600; font-size: .92rem; }
+.lms-steps li.ok { color: var(--muted); }
+.lms-steps .dot { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: .85rem; }
+.lms-steps li.ok .dot { background: var(--green-2); color: #04140e; }
+.lms-req { margin: .25rem 0 1rem; }
+.lms-req .progress { margin-bottom: .4rem; }
+.lms-certbar { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.lms-continue { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; border-color: var(--gold); }
+.lms-continue h3 { margin: .2rem 0; }
+.lms-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 40px); opacity: 0; transition: .25s; z-index: 9999; background: #0b2e22; color: #e6fff5; border: 1px solid var(--green-2); padding: .8rem 1.1rem; border-radius: 12px; box-shadow: var(--shadow); max-width: min(92vw, 560px); font-weight: 600; pointer-events: none; }
+.lms-toast.show { opacity: 1; transform: translate(-50%, 0); }

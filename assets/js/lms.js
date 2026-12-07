@@ -81,6 +81,17 @@ function paintAccountBtn() {
 const page = (crumb, title, inner, lead = "") => `<div class="wrap page-head">${crumb ? `<div class="crumbs">${crumb}</div>` : ""}<h1>${title}</h1>${lead ? `<p class="lead muted">${lead}</p>` : ""}</div><div class="wrap lms" style="padding-bottom:4rem">${inner}</div>`;
 const notice = (t, kind = "") => `<div class="card lms-note ${kind}">${t}</div>`;
 const disabledPage = () => (CFG.lms !== false && READY === false) ? page("", "Accounts and certificates", notice("Learner accounts, certificates and TRCN credit tracking are being switched on. Please check back soon. Your progress is safe on this device in the meantime.")) : page("", "Accounts", notice(`Accounts, certificates and TRCN credits are available on the full course at <a href="${D.esc(CFG.fullCourseUrl || "https://trcncpd.com")}/#/account">${D.esc((CFG.fullCourseUrl || "https://trcncpd.com").replace(/^https?:\/\//, ""))}</a>.`));
+function toast(msg, ms = 3500) {
+  let t = document.getElementById("lmsToast");
+  if (!t) { t = document.createElement("div"); t.id = "lmsToast"; t.className = "lms-toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.innerHTML = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), ms);
+}
+function issuedNotice(ids) {
+  if (!ids?.length) return false;
+  toast(`🎉 All requirements met. Your certificate has been issued and emailed to you.`, 6000);
+  location.hash = `#/certificate/${ids[0]}`;
+  return true;
+}
 function fail(el, e) { el.innerHTML = notice(`⚠️ ${D.esc(e.message)}`, "bad"); }
 function busy(btn, on, label) { if (!btn) return; btn.disabled = on; if (label) btn.textContent = label; }
 function qrSvg(text, size = 4) {
@@ -154,7 +165,18 @@ async function viewAccount() {
   try { ME = await api("GET", "/me"); paintAccountBtn(); } catch (e) { return viewSignIn("#/account"); }
   const u = ME.user;
   const mismatch = ME.trcn?.found && ME.trcn.name_on_register && u.name && !namesMatch(u.name, ME.trcn.name_on_register);
+  const steps = [
+    { done: !!(u.name && u.name.trim().split(/\s+/).length >= 2 && u.level), label: "Add your full name and teaching level", href: "#pName" },
+    { done: !!ME.trcn?.found, label: "Confirm your TRCN registration", href: "#trcnNo" },
+    ...(ME.identity?.live ? [{ done: ["VERIFIED", "APPROVED"].includes(ME.identity.check?.status), label: "Confirm your identity once (NIN or BVN)", href: "#identity" }] : []),
+    { done: false, label: "Choose a programme and start learning", href: "#/programmes", go: true }
+  ];
+  const nDone = steps.filter(x => x.done).length, ready = steps.slice(0, -1).every(x => x.done);
+  const stepper = `<div class="card lms-steps"><div class="lms-steps-head"><h3>${ready ? "You're all set" : "Get started"}</h3><span class="muted small">${nDone} of ${steps.length - 1} set-up steps done</span></div>
+    <div class="progress"><i style="width:${Math.round(100 * nDone / (steps.length - 1))}%"></i></div>
+    <ol>${steps.map((x, i) => `<li class="${x.done ? "ok" : ""}"><span class="dot">${x.done ? "✓" : i + 1}</span>${x.go ? `<a href="${x.href}">${x.label} →</a>` : x.done ? x.label : `<a href="${x.href}" data-jump>${x.label}</a>`}</li>`).join("")}</ol></div>`;
   D.app.innerHTML = page("", `Hello${u.name ? ", " + D.esc(u.name.split(" ")[0]) : ""}`, `
+    ${stepper}
     <div class="grid grid-2">
       <div class="card">
         <h3>Your details</h3>
@@ -200,15 +222,16 @@ async function viewAccount() {
         <p class="small muted">This removes your details, TRCN check and saved progress from our system. Certificates already issued stay verifiable as a record of the award. This cannot be undone.</p>
         <button class="btn" id="deleteBtn">Delete my account</button></details>
     </div>`);
+  D.app.querySelectorAll("[data-jump]").forEach(a => a.onclick = e => { e.preventDefault(); const t = D.$(a.getAttribute("href")); if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" }); t.focus?.(); } });
   D.$("#profileForm").onsubmit = async e => {
     e.preventDefault(); busy(D.$("#saveProfile"), true);
-    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, level: D.$("#pLevel").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value }); D.$("#profileMsg").textContent = "✓ Saved"; paintAccountBtn(); }
+    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, level: D.$("#pLevel").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value }); paintAccountBtn(); toast("✓ Profile saved"); viewAccount(); return; }
     catch (err) { D.$("#profileMsg").textContent = err.message; }
     busy(D.$("#saveProfile"), false);
   };
   D.$("#trcnForm").onsubmit = async e => {
     e.preventDefault(); busy(D.$("#trcnBtn"), true, "Checking with TRCN…");
-    try { const r = await api("POST", "/me/trcn", { regNo: D.$("#trcnNo").value }); ME.trcn = r.trcn; D.$("#trcnState").innerHTML = trcnBlock(r.trcn); }
+    try { const r = await api("POST", "/me/trcn", { regNo: D.$("#trcnNo").value }); ME.trcn = r.trcn; if (r.trcn.found) { toast("✓ TRCN registration confirmed"); return viewAccount(); } D.$("#trcnState").innerHTML = trcnBlock(r.trcn); }
     catch (err) { D.$("#trcnState").innerHTML = notice(`⚠️ ${D.esc(err.message)}`, "bad"); }
     busy(D.$("#trcnBtn"), false, "Check with TRCN");
   };
@@ -262,6 +285,7 @@ async function viewProgrammes() {
   try { list = (await api("GET", "/programmes")).programmes; } catch (e) { return fail(D.$(".lms"), e); }
   const groups = { teaching: "Teaching Standards", leadership: "School Leadership Standards", ske: "Subject Knowledge Enhancement (SKE)" };
   D.app.innerHTML = page("", "Programmes and TRCN credits", `
+    <div id="continueBox"></div>
     ${tok() ? "" : notice(`<a href="#/account">Sign in</a> to track your progress towards each certificate and claim your credits.`)}
     ${Object.entries(groups).map(([k, name]) => `
       <div class="subtheme"><h3>${name}</h3></div>
@@ -276,10 +300,18 @@ async function viewProgrammes() {
     <p class="muted small" style="margin-top:2rem">${FORMULA} Credit units are worked out for the stage you are working at (change it from the top bar), because higher stages include more activities. TRCN confirms the official value for each programme when it approves it. Only TRCN-approved programmes count towards your MCPD credits, and your credits are added to your TRCN profile after the provider submits your completion to TRCN.</p>`,
     "Each programme leads to a certificate. Credits count towards your TRCN Mandatory Continuing Professional Development (MCPD) requirement once TRCN approves the programme.");
   if (!tok()) return;
+  let best = null;
   for (const p of list) {
     api("GET", `/programmes/${p.id}/status`).then(st => {
       const el = document.getElementById(`pst-${p.id}`); if (!el) return;
       const n = st.modules.filter(m => m.done).length;
+      const score = st.certificate ? -1 : st.gates.filter(g => g.ok).length + n / Math.max(1, st.modules.length);
+      if (n > 0 && score >= 0 && (!best || score > best.score)) {
+        best = { score, p, st };
+        const next = st.gates.find(g => !g.ok);
+        const box = document.getElementById("continueBox");
+        if (box) box.innerHTML = `<div class="card lms-continue"><div><span class="eyebrow">Continue where you left off</span><h3>${D.esc(p.title)}</h3><p class="small muted">${n} of ${st.modules.length} ${p.course === "ske" ? "parts" : "modules"} done${next ? ` · next: ${D.esc(next.label.split(" · ")[0])}` : ""}</p></div><a class="btn btn-primary" href="#/programme/${D.esc(p.id)}">Continue →</a></div>`;
+      }
       el.firstElementChild.innerHTML = st.certificate ? `<span class="badge done">✓ Certificate issued</span>` : st.eligible ? `<span class="badge done">Ready for certificate</span>` : `${n}/${st.modules.length} done`;
     }).catch(() => {});
   }
@@ -310,6 +342,7 @@ async function viewProgramme(id) {
   const link = m => p.course === "ske" ? `#/ske/${m.id}` : `#/module/${m.id}`;
   body.innerHTML = `
     <div class="card"><h3>Certificate requirements</h3>
+      ${(() => { const n = st.gates.filter(g => g.ok).length; return `<div class="lms-req"><div class="progress"><i style="width:${Math.round(100 * n / st.gates.length)}%"></i></div><span class="small"><b>${n} of ${st.gates.length}</b> requirements met${st.certificate ? "" : n === st.gates.length ? "" : " · your certificate is issued automatically the moment the last one is met"}</span></div>`; })()}
       <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "identity" ? ` · <a href="#/account">confirm your identity</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}${g.key === "reflection" ? ` · <a href="#/reflection/${D.esc(id)}">${g.ok ? "view or edit" : "write your journal"}</a>` : ""}${g.key === "final" && !g.ok ? ` · <a href="#/assessment/${D.esc(id)}">take the final assessment</a>` : ""}${g.key === "evaluation" && !g.ok ? ` · <a href="#/evaluation/${D.esc(id)}">complete the survey</a>` : ""}</li>`).join("")}</ul>
       <p class="muted small">These are TRCN's 2026 rules for earning PCU credit points on an accredited provider course: module assessments at 70%+, a course reflection journal, a final assessment at 70%+ and a course evaluation survey.</p>
       <div id="certArea">${st.certificate ? `<a class="btn btn-primary" href="#/certificate/${D.esc(st.certificate.id)}">View your certificate →</a>` : st.eligible ? `<button class="btn btn-primary" id="issueBtn">Get my certificate</button>` : `<p class="muted small">Complete the requirements above to unlock your certificate.</p>`}</div>
@@ -343,7 +376,7 @@ async function viewReflection(id) {
   const upd = () => { const n = wc(D.$("#rText").value); D.$("#rCount").textContent = `${n} words${n < 250 ? ` (${250 - n} more needed)` : " ✓"}`; };
   D.$("#rText").oninput = upd; upd();
   D.$("#rSave").onclick = async () => {
-    try { await api("PUT", `/programmes/${id}/reflection`, { text: D.$("#rText").value }); location.hash = `#/programme/${id}`; }
+    try { const r = await api("PUT", `/programmes/${id}/reflection`, { text: D.$("#rText").value }); if (!issuedNotice(r.certificateIssued)) { toast("✓ Journal submitted"); location.hash = `#/programme/${id}`; } }
     catch (e) { D.$("#rMsg").textContent = e.message; }
   };
 }
@@ -379,7 +412,8 @@ async function viewAssessment(id) {
       try {
         const r = await api("POST", `/assessments/${a.attemptId}/submit`, { answers: boxes.map(b => b.value) });
         try { localStorage.removeItem(key); } catch {}
-        D.$("#aBody").innerHTML = `${notice(r.passed ? `✅ <b>Passed: ${r.score}%.</b> Well done.` : `<b>${r.score}%.</b> The pass mark is ${r.pass}%. Review the feedback below and the modules, then try again.`, r.passed ? "good" : "warn")}
+        if (r.certificateIssued?.length) toast("🎉 Passed, and every requirement is now met. Your certificate has been issued and emailed to you.", 7000);
+        D.$("#aBody").innerHTML = `${r.certificateIssued?.length ? `<p><a class="btn btn-primary" href="#/certificate/${D.esc(r.certificateIssued[0])}">🎓 Open your certificate</a></p>` : ""}${notice(r.passed ? `✅ <b>Passed: ${r.score}%.</b> Well done.` : `<b>${r.score}%.</b> The pass mark is ${r.pass}%. Review the feedback below and the modules, then try again.`, r.passed ? "good" : "warn")}
           <div class="card">${r.results.map(x => `<div class="lms-q"><p>${x.correct ? "✅" : "❌"} <b>${x.n}.</b> ${D.esc(x.q)}</p><p class="small muted">Your answer: ${D.esc(x.answer || "(blank)")}</p><p class="small">${D.esc(x.feedback)}</p></div>`).join("")}</div>
           <p><a class="btn btn-primary" href="#/programme/${D.esc(id)}">Back to the programme</a></p>`;
         window.scrollTo(0, 0);
@@ -399,7 +433,7 @@ async function viewEvaluation(id) {
   D.$("#eForm").onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target);
-    try { await api("PUT", `/programmes/${id}/evaluation`, { ratings: Object.fromEntries(EVAL.map(([k]) => [k, f.get(k)])), comment: f.get("comment") }); location.hash = `#/programme/${id}`; }
+    try { const r = await api("PUT", `/programmes/${id}/evaluation`, { ratings: Object.fromEntries(EVAL.map(([k]) => [k, f.get(k)])), comment: f.get("comment") }); if (!issuedNotice(r.certificateIssued)) { toast("✓ Thank you for your feedback"); location.hash = `#/programme/${id}`; } }
     catch (err) { D.$("#eMsg").textContent = err.message; }
   };
 }
@@ -483,10 +517,55 @@ async function viewCertificate(id) {
   const c = r.certificate;
   D.app.innerHTML = page(`<a href="#/account">My account</a>`, "Your certificate", `
     ${c.revoked ? notice(`⚠️ This certificate is no longer valid: ${D.esc(c.revokeReason)}`, "bad") : ""}
-    <div class="no-print" style="margin-bottom:1rem"><button class="btn btn-primary" id="printBtn">Download as PDF / print</button> <a class="btn" href="#/verify/${D.esc(c.certificateId)}">Public verification page</a></div>
+    <div class="no-print lms-certbar">
+      <button class="btn btn-primary" id="pdfBtn">⬇ Download PDF</button>
+      <a class="btn" id="waBtn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`I have completed "${c.programmeTitle}" (TRCN MCPD). Verify my certificate: ${c.verifyUrl}`)}">Share on WhatsApp</a>
+      <button class="btn" id="copyBtn">Copy verification link</button>
+      <button class="btn" id="printBtn">Print</button>
+      <a class="btn" href="#/verify/${D.esc(c.certificateId)}">Public verification page</a></div>
     ${certificateHtml(c)}
-    <p class="muted small no-print" style="margin-top:1rem">To save as PDF: press "Download as PDF / print", then choose "Save as PDF" as the printer. Set the layout to landscape.</p>`);
+    <p class="muted small no-print" style="margin-top:1rem">Employers and TRCN officials can scan the QR code or open the verification link to confirm this certificate is genuine.</p>`);
   D.$("#printBtn").onclick = () => window.print();
+  D.$("#copyBtn").onclick = async () => { try { await navigator.clipboard.writeText(c.verifyUrl); toast("✓ Link copied"); } catch { prompt("Copy this link:", c.verifyUrl); } };
+  D.$("#pdfBtn").onclick = async () => {
+    const b = D.$("#pdfBtn"); busy(b, true, "Preparing PDF…");
+    try { await certificatePdf(c); } catch (e) { console.error(e); toast("Could not make the PDF here. Use Print and choose \"Save as PDF\"."); }
+    busy(b, false, "⬇ Download PDF");
+  };
+}
+// Vector PDF of the certificate (A4 landscape), drawn with jsPDF; the library loads only when needed.
+function loadScript(src) { return new Promise((res, rej) => { if (window.jspdf) return res(); const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); }); }
+async function certificatePdf(c) {
+  const latin1 = s => /^[\x00-\xFF]*$/.test(String(s || ""));
+  if (![c.learnerName, c.programmeTitle, c.providerName].every(latin1)) { window.print(); return; } // names with letters outside the PDF font: use the browser's own PDF
+  await loadScript("assets/vendor/jspdf.umd.min.js");
+  const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const W = 297, H = 210, teal = [15, 118, 110], ink = [27, 42, 35], soft = [92, 111, 102];
+  doc.setDrawColor(...teal); doc.setLineWidth(1.2); doc.rect(8, 8, W - 16, H - 16); doc.setLineWidth(0.4); doc.rect(11, 11, W - 22, H - 22);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...teal);
+  doc.text(String(c.providerName).toUpperCase(), 18, 20);
+  doc.text(c.providerId ? `MCPD PROVIDER NO. ${c.providerId}` : "MCPD PROVIDER ACCREDITATION NUMBER PENDING", W - 18, 20, { align: "right" });
+  const center = (txt, y, size, style = "normal", font = "times", color = ink) => { doc.setFont(font, style); doc.setFontSize(size); doc.setTextColor(...color); doc.text(String(txt), W / 2, y, { align: "center", maxWidth: 230 }); };
+  center("Certificate of Completion", 44, 30, "bold", "times", [15, 61, 46]);
+  center("This is to certify that", 58, 13, "normal", "times", soft);
+  center(c.learnerName, 74, 28, "bold", "times", [11, 46, 34]);
+  center(`TRCN Registration No. ${c.trcnRegNo || "-"}`, 83, 11, "normal", "helvetica", soft);
+  center("has successfully completed the Mandatory Continuing Professional Development programme", 95, 12, "normal", "times", soft);
+  center(c.programmeTitle, 107, 17, "bold", "times", [15, 61, 46]);
+  const credits = c.credits != null ? `${c.credits} TRCN MCPD credits${c.trcnCourseCode ? `  |  Course code ${c.trcnCourseCode}` : ""}` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units (TRCN formula), pending TRCN approval`;
+  center(`${c.stage ? `${c.stage} stage  |  ` : ""}${c.contactHours} hours of training  |  ${credits}`, 121, 11, "normal", "helvetica", ink);
+  const done = new Date(c.completedAt || c.issuedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...ink);
+  doc.text(`Completed ${done}`, 20, 160); doc.setFont("helvetica", "bold"); doc.text(`Certificate ID ${c.certificateId}`, 20, 167);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...soft);
+  doc.text(`Verification code ${c.hash}`, 20, 174); doc.text(`Check this certificate at ${c.verifyUrl}`, 20, 179);
+  if (c.identityVerified) doc.text(`Identity confirmed (${String(c.identityMethod || "").replace("+REVIEW", " + review")})`, 20, 184);
+  const q = qrcode(0, "M"); q.addData(c.verifyUrl); q.make();
+  const n = q.getModuleCount(), size = 34, cell = size / n, x0 = W - 20 - size, y0 = 150;
+  doc.setFillColor(255, 255, 255); doc.rect(x0 - 2, y0 - 2, size + 4, size + 4, "F"); doc.setFillColor(0, 0, 0);
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) doc.rect(x0 + k * cell, y0 + r * cell, cell + 0.02, cell + 0.02, "F");
+  doc.save(`TRCN-CPD-certificate-${c.certificateId}.pdf`);
+  toast("✓ PDF downloaded");
 }
 async function viewVerify(id) {
   D.app.innerHTML = page("", "Verify a certificate", `
@@ -641,7 +720,10 @@ async function adminSettings(el) {
     ${["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM", "STAKEHOLDER"].map(c => f(`cap_${c}`, `Estimate cap for ${CATS[c]} (credits)`, "", "number")).join("")}
     <label class="lms-label">Require a confirmed TRCN registration before a certificate<select name="require_trcn"><option value="true" ${s.require_trcn !== "false" ? "selected" : ""}>Yes</option><option value="false" ${s.require_trcn === "false" ? "selected" : ""}>No</option></select></label>
     <label class="lms-label">Require a one-time NIN/BVN identity check before a certificate<select name="require_identity"><option value="true" ${s.require_identity !== "false" ? "selected" : ""}>Yes (applies once Smile ID is connected)</option><option value="false" ${s.require_identity === "false" ? "selected" : ""}>No</option></select></label>
-    <button class="btn btn-primary">Save settings</button> <span id="setMsg" class="small"></span></form>`;
+    <label class="lms-label">Issue certificates automatically<select name="auto_issue"><option value="true" ${s.auto_issue !== "false" ? "selected" : ""}>Yes: issue and email the moment every requirement is met</option><option value="false" ${s.auto_issue === "false" ? "selected" : ""}>No: learners press "Issue my certificate" themselves</option></select></label>
+    <label class="lms-label">Daily admin summary email<select name="admin_digest"><option value="true" ${s.admin_digest !== "false" ? "selected" : ""}>Yes: one email each morning when something needs attention</option><option value="false" ${s.admin_digest === "false" ? "selected" : ""}>No</option></select></label>
+    <button class="btn btn-primary">Save settings</button> <button type="button" class="btn" id="digestBtn">Send the summary now</button> <span id="setMsg" class="small"></span></form>`;
+  D.$("#digestBtn").onclick = async () => { try { const r = await api("POST", "/admin/digest"); D.$("#setMsg").textContent = r.sent ? `✓ Summary sent to ${r.sent} admin(s)` : "Nothing needs attention, so no email was sent."; } catch (err) { D.$("#setMsg").textContent = err.message; } };
   D.$("#setForm").onsubmit = async e => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target).entries());
