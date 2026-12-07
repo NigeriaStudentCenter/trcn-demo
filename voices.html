@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulation voices: compare samples · TRCN CPD</title><meta name="robots" content="noindex">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07160f;color:#e6f4ec;margin:0;padding:2rem 1rem;line-height:1.5}
+main{max-width:880px;margin:0 auto}h1{font-size:1.6rem;margin:.2rem 0}h2{margin:2rem 0 .5rem;font-size:1.2rem}
+.lead{color:#a9c7b8}.line{background:#0e241a;border:1px solid #1f4a36;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0}
+.line p{margin:.1rem 0 .6rem}.line small{color:#a9c7b8}.voices{display:flex;flex-wrap:wrap;gap:.5rem}
+button{background:#10b981;color:#04140e;border:0;border-radius:999px;padding:.45rem .9rem;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+button.alt{background:#f4c95d}button[disabled]{opacity:.5;cursor:wait}.err{color:#ffb4a8;font-size:.85rem;margin-top:.4rem}
+.note{background:#1a2a12;border:1px solid #6b5b1e;border-radius:12px;padding:.8rem 1rem;color:#f3e6b3;font-size:.92rem}
+</style></head><body><main>
+<p class="lead">TRCN CPD · for the language panels</p>
+<h1>Simulation voices: compare samples</h1>
+<p class="lead">The same lines from the Module 2.17 video simulation, read by each available voice. Listen and note which voice sounds most natural and pronounces the words correctly. The first play of each clip takes a few seconds; after that it is instant.</p>
+<div class="note">Translations are drafts under review. Hausa is written without tone marks, so pronunciation slips are more likely there. Please note any word a voice gets wrong.</div>
+<div id="out"></div>
+</main>
+<script>
+const EP = "https://trcn-ai-tutor.john-180.workers.dev";
+const S = {"ha": ["Malam, zan iya faɗa maka wani abu? Amma dole ka yi alƙawarin ba za ka faɗa wa kowa ba."], "yo": ["Sà, ṣé mo lè sọ nǹkan kan fún yín? Ṣùgbọ́n ẹ gbọ́dọ̀ ṣèlérí pé ẹ ò ní sọ fún ẹnikẹ́ni."], "ig": ["Sir, enwere m ike ịgwa gị otu ihe? Mana ị ga-ekwe nkwa na ị gaghị agwa onye ọ bụla."], "en": ["Sir, can I tell you something? But you must promise not to tell anyone."]};
+const LANGS = [
+  ["en", "English (Nigerian voice)", [["ezinne", "Ezinne · Azure"]]],
+  ["ha", "Hausa", [["spitch-amina", "Amina · Spitch"], ["spitch-zainab", "Zainab · Spitch"], ["awarri-ha", "Standard · Awarri"]]],
+  ["yo", "Yorùbá", [["spitch-sade", "Sade · Spitch"], ["spitch-funmi", "Funmi · Spitch"], ["awarri-yo", "Standard · Awarri"]]],
+  ["ig", "Igbo", [["spitch-ngozi", "Ngozi · Spitch"], ["spitch-amara", "Amara · Spitch"], ["awarri-ig", "Standard · Awarri (experimental)"]]]
+];
+const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+let cur = null;
+document.getElementById("out").innerHTML = LANGS.map(([l, name, vs]) => `<h2>${name}</h2>` + S[l].map((t, i) =>
+  `<div class="line"><small>${i === 0 ? "Dialogue" : "Narration"}</small><p lang="${l}">${esc(t)}</p><div class="voices">${vs.map(([v, label]) =>
+  `<button class="${v.startsWith("awarri") ? "alt" : ""}" data-v="${v}" data-l="${l}" data-i="${i}">▶ ${label}</button>`).join("")}</div><div class="err"></div></div>`).join("")).join("");
+document.querySelectorAll("button[data-v]").forEach(b => b.onclick = async () => {
+  if (cur) { cur.pause(); cur = null; }
+  const err = b.closest(".line").querySelector(".err"); err.textContent = "";
+  const t = S[b.dataset.l][+b.dataset.i];
+  b.disabled = true;
+  try {
+    const r = await fetch(`${EP}/tts?v=${b.dataset.v}&t=${encodeURIComponent(t)}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    cur = new Audio(URL.createObjectURL(await r.blob())); await cur.play();
+  } catch (e) { err.textContent = `${b.textContent.slice(2)}: ${e.message}`; }
+  b.disabled = false;
+});
+</script></body></html>
