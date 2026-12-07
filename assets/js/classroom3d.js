@@ -127,7 +127,7 @@ export function createClassroom(container) {
 
   function setScene(sc, n) {
     board.material.map?.dispose();
-    board.material.map = boardTexture(sc ? `Scene ${n}: ${sc.title}` : "");
+    board.material.map = boardTexture(sc ? `${sc.label || "Scene"} ${n}: ${sc.title}` : "");
     board.material.needsUpdate = true;
     speak(null);
   }

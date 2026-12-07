@@ -45,6 +45,72 @@ const SEC_ICONS = ["", "🎯", "✅", "📖", "🇳🇬", "🛠️", "🎬", "�
 let DATA = null, bg = null, currentModule = null, classroom = null, tutorHistory = [];
 const app = document.getElementById("app");
 
+// ---------- learning in Hausa, Yoruba or Igbo ----------
+// Translations live in content/i18n/<lang>/<course>/<id>.json as { strings: { "path": "text" } }, one file per
+// module or SKE part, loaded only when needed. Long markdown is split into "path~0", "path~1" … and rejoined here.
+// English is the master edition; a translation that is missing (or a string missing from it) falls back to English.
+const LEARN = { en: "English", ha: "Hausa", yo: "Yorùbá", ig: "Igbo" };
+const SPEECH = { en: "en-NG", ha: "ha-NG", yo: "yo-NG", ig: "ig-NG" };
+const TR = {};             // "<lang>/<course>/<id>" -> strings | null (not translated yet)
+const trKey = (course, id) => `${store.learn()}/${course}/${id}`;
+async function loadTr(course, id) {
+  const k = trKey(course, id);
+  if (k in TR) return TR[k];
+  try {
+    const r = await fetch(`content/i18n/${k}.json`);
+    TR[k] = r.ok ? (await r.json()).strings : null;
+  } catch { TR[k] = null; }
+  return TR[k];
+}
+function overlay(obj, strings) {
+  if (!strings) return obj;
+  const out = structuredClone(obj), joined = {};
+  for (const [k, v] of Object.entries(strings)) {
+    const m = k.match(/^(.*)~(\d+)$/);
+    if (m) { (joined[m[1]] = joined[m[1]] || [])[+m[2]] = v; continue; }
+    setPath(out, k, v);
+  }
+  for (const [k, parts] of Object.entries(joined)) if (parts.every(x => typeof x === "string")) setPath(out, k, parts.join(""));
+  return out;
+}
+function setPath(o, path, v) {
+  const ks = path.split("."); let cur = o;
+  for (let i = 0; i < ks.length - 1; i++) { cur = cur?.[ks[i]]; if (cur == null) return; }
+  if (cur && typeof cur[ks.at(-1)] === "string") cur[ks.at(-1)] = v;
+}
+// Returns the translated item if it is ready; otherwise starts loading it and calls rerender when it arrives.
+function localized(course, id, obj, rerender) {
+  if (store.learn() === "en") return { obj, state: "en" };
+  const k = trKey(course, id);
+  if (!(k in TR)) { loadTr(course, id).then(() => { if (TR[k] !== undefined) rerender(); }); return { obj, state: "loading" }; }
+  return TR[k] ? { obj: overlay(obj, TR[k]), state: "draft" } : { obj, state: "missing" };
+}
+function langBanner(state) {
+  const L = LEARN[store.learn()];
+  if (state === "en") return "";
+  if (state === "loading") return `<div class="lang-banner no-print">🌐 Loading the ${L} version…</div>`;
+  if (state === "missing") return `<div class="lang-banner no-print">🌐 This part is not translated into ${L} yet, so it is shown in English. <button class="link-btn" data-learn="en">Switch to English</button></div>`;
+  return `<div class="lang-banner draft no-print">🌐 <b>${L}</b> · draft translation, under review by language experts. If anything is unclear, the English is the official version. <button class="link-btn" data-learn="en">Read in English</button></div>`;
+}
+const UI = {
+  play: { en: "▶ Play", ha: "▶ Kunna", yo: "▶ Bẹ̀rẹ̀", ig: "▶ Malite" },
+  pause: { en: "⏸ Pause", ha: "⏸ Dakata", yo: "⏸ Dúró", ig: "⏸ Kwụsị" },
+  pp: { en: "Pause point", ha: "Wurin tsayawa", yo: "Ibi ìdúró", ig: "Ebe nkwụsị" },
+  think: { en: "stop and think", ha: "tsaya ka yi tunani", yo: "dúró kí o ronú", ig: "kwụsị ma chee echiche" },
+  model: { en: "Reveal model response", ha: "Nuna amsar misali", yo: "Fi ìdáhùn àpẹẹrẹ hàn", ig: "Gosi azịza ihe nlereanya" },
+  modelH: { en: "Model response.", ha: "Amsar misali.", yo: "Ìdáhùn àpẹẹrẹ.", ig: "Azịza ihe nlereanya." },
+  go: { en: "Continue ▶", ha: "Ci gaba ▶", yo: "Tẹ̀síwájú ▶", ig: "Gaa n'ihu ▶" },
+  typeFirst: { en: "Type your answer before revealing the model response…", ha: "Rubuta amsarka kafin ka buɗe amsar misali…", yo: "Kọ ìdáhùn rẹ kí o tó ṣí ìdáhùn àpẹẹrẹ…", ig: "Dee azịza gị tupu ị meghee azịza ihe nlereanya…" },
+  scene: { en: "Scene", ha: "Fage", yo: "Ìran", ig: "Ihe nkiri" },
+  subs: { en: "Subtitles", ha: "Rubutun ƙasa", yo: "Àkọlé", ig: "Ndepụta okwu" },
+  noVoice: { en: "This device has no voice for this language, so the simulation shows subtitles only.", ha: "Wannan na'ura ba ta da muryar wannan harshe, don haka za a nuna rubutu kawai.", yo: "Ẹ̀rọ yìí kò ní ohùn fún èdè yìí, nítorí náà àkọlé nìkan ni yóò hàn.", ig: "Ngwaọrụ a enweghị olu maka asụsụ a, ya mere ọ ga-egosi naanị ndepụta okwu." },
+};
+const ui = k => UI[k][store.learn()] || UI[k].en;
+function bindLearnLinks(root = app) {
+  $$("[data-learn]", root).forEach(b => b.onclick = () => setLearn(b.dataset.learn));
+}
+function setLearn(l) { store.setLearn(l); const sel = $("#learnSelect"); if (sel) sel.value = l; document.documentElement.lang = l === "en" ? "en" : l; route(); }
+
 // ---------- helpers ----------
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const md = s => DOMPurify.sanitize(marked.parse(preHowto(s)));
@@ -179,7 +245,8 @@ function viewLocked(id) {
 function viewModule(id) {
   setNav("domains"); bg.setMode("calm");
   if (!hasModule(id)) return viewLocked(id);
-  const m = DATA.modules[id];
+  const loc = localized(trackOf(id), id, DATA.modules[id], () => { if (location.hash === `#/module/${id}`) { const y = scrollY; viewModule(id); scrollTo(0, y); } });
+  const m = loc.obj;
   currentModule = m;
   store.touch(id);
   studyId = id;
@@ -197,6 +264,7 @@ function viewModule(id) {
     <p class="standard">${esc(m.standard)}</p>
     <p class="study-time" id="studyTime"></p>
     ${lms.readinessBanner?.() || ""}
+    ${langBanner(loc.state)}
   </div>
   <div class="wrap module-layout">
     <nav class="toc no-print" id="toc">${toc}<div class="toc-progress"><div class="progress"><i id="tocBar" style="width:0%"></i></div></div></nav>
@@ -218,7 +286,8 @@ function viewModule(id) {
   if (m.video) bindVideo(m);
   watchSections(m);
   paintStudyTime();
-  window.scrollTo(0, 0);
+  bindLearnLinks();
+  if (loc.state !== "loading") window.scrollTo(0, 0);
 }
 
 function shortTitle(t) {
@@ -305,11 +374,12 @@ function secVideo(m) {
         <div class="stage-hud"><span class="scene-title" id="sceneTitle">Press play</span><div class="subtitle" id="subtitle">Step into the classroom. The scene plays line by line and stops at each pause point for you to answer.</div></div>
       </div>
       <div class="player-bar no-print">
-        <button class="btn btn-primary btn-sm" id="vPlay">▶ Play</button>
+        <button class="btn btn-primary btn-sm" id="vPlay">${ui("play")}</button>
         <button class="btn btn-sm" id="vPrev" aria-label="Previous line">⏮</button>
         <button class="btn btn-sm" id="vNext" aria-label="Next line">⏭</button>
         <div class="scene-dots" id="sceneDots">${v.scenes.map((s, i) => `<button data-i="${i}" title="Scene ${s.n}: ${esc(s.title)}">${s.n}</button>`).join("")}</div>
         <span class="sp"></span>
+        <label class="check sub-lang">${ui("subs")} <select id="vLang" aria-label="${ui("subs")}">${Object.entries(LEARN).map(([k, v]) => `<option value="${k}" ${store.learn() === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label class="check"><input type="checkbox" id="vVoice"> Voice</label>
         <button class="btn btn-sm" id="vScript">📄 Script</button>
       </div>
@@ -317,7 +387,7 @@ function secVideo(m) {
         <h4>Scene ${s.n}: ${esc(s.title)} ${s.duration ? `<span class="muted small">(${esc(s.duration)})</span>` : ""}</h4>
         ${s.narration ? `<p class="muted"><em>${esc(s.narration)}</em></p>` : ""}
         ${s.lines.map(l => `<p class="ln">${l.who ? `<span class="who">${esc(l.who)}:</span> ` : ""}${esc(l.text)}</p>`).join("")}
-        ${s.pauses.map(p => `<div class="pp"><b>⏸ Pause point ${p.n}.</b> ${esc(p.question)}<details><summary class="muted small">Model response</summary>${esc(p.model)}</details></div>`).join("")}`).join("")}
+        ${s.pauses.map(p => `<div class="pp"><b>⏸ ${ui("pp")} ${p.n}.</b> ${esc(p.question)}<details><summary class="muted small">${ui("modelH")}</summary>${esc(p.model)}</details></div>`).join("")}`).join("")}
         ${v.using ? `<p><b>Using the video.</b> ${esc(v.using)}</p>` : ""}
       </div>
     </div>
@@ -344,10 +414,18 @@ function bindVideo(m) {
   const sub = $("#subtitle"), title = $("#sceneTitle"), playBtn = $("#vPlay");
   const voice = $("#vVoice");
 
+  // Voice in the learner's language when the device has one; otherwise subtitles only (never English audio
+  // over Hausa/Yoruba/Igbo subtitles, which would confuse).
+  const want = SPEECH[store.learn()];
+  const pickVoice = () => ("speechSynthesis" in window ? speechSynthesis.getVoices() : []).find(x => x.lang?.toLowerCase().startsWith(want.slice(0, 2)));
   function say(text) {
     if (!voice.checked || !("speechSynthesis" in window)) return;
-    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1; u.lang = "en-NG"; speechSynthesis.speak(u);
+    const vo = pickVoice();
+    if (store.learn() !== "en" && !vo) return;
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1; u.lang = want; if (vo) u.voice = vo; speechSynthesis.speak(u);
   }
+  voice.addEventListener("change", () => { if (voice.checked && store.learn() !== "en" && !pickVoice()) sub.innerHTML = `<em>${esc(ui("noVoice"))}</em>`; });
+  $("#vLang").onchange = e => setLearn(e.target.value);
   function typeText(html, plain) {
     clearInterval(typing); sub.innerHTML = ""; let k = 0;
     const prefix = html.prefix || "";
@@ -358,16 +436,16 @@ function bindVideo(m) {
     i = Math.max(0, Math.min(steps.length - 1, n));
     const st = steps[i], s = v.scenes[st.si];
     $$("#sceneDots button").forEach((b, k) => b.classList.toggle("on", k === st.si));
-    title.textContent = `Scene ${s.n}: ${s.title}`;
+    title.textContent = `${ui("scene")} ${s.n}: ${s.title}`;
     $(".pause-overlay", stageEl)?.remove();
     if (st.kind === "title") {
-      classroom?.setScene(s, s.n);
+      classroom?.setScene({ ...s, label: ui("scene") }, s.n);
       typeText({ prefix: `<em>` }, st.text || s.title); say(st.text || s.title);
     } else if (st.kind === "line") {
       classroom?.speak(st.who || null);
       typeText({ prefix: st.who ? `<b>${esc(st.who)}:</b> ` : "<em>" }, st.text); say(st.text);
     } else {
-      classroom?.speak(null); playing = false; playBtn.textContent = "▶ Play";
+      classroom?.speak(null); playing = false; playBtn.textContent = ui("play");
       pauseCard(st.pause);
       return;
     }
@@ -375,32 +453,32 @@ function bindVideo(m) {
   }
   function pauseCard(p) {
     const key = `p${p.n}`, saved = store.mod(m.id).pauses[key] || {};
-    sub.innerHTML = `<b>⏸ Pause point ${p.n}</b>`;
+    sub.innerHTML = `<b>⏸ ${ui("pp")} ${p.n}</b>`;
     const ov = document.createElement("div");
     ov.className = "pause-overlay";
-    ov.innerHTML = `<div class="pause-card"><div class="tag">Pause point ${p.n} · stop and think</div><h3 style="margin:.4rem 0">${esc(p.question)}</h3>
-      <textarea placeholder="Type your answer before revealing the model response…">${esc(saved.answer || "")}</textarea>
+    ov.innerHTML = `<div class="pause-card"><div class="tag">${ui("pp")} ${p.n} · ${ui("think")}</div><h3 style="margin:.4rem 0">${esc(p.question)}</h3>
+      <textarea placeholder="${esc(ui("typeFirst"))}">${esc(saved.answer || "")}</textarea>
       <div class="actions" style="display:flex;flex-wrap:wrap;gap:.5rem">
-        <button class="btn btn-sm" data-a="model">Reveal model response</button>
+        <button class="btn btn-sm" data-a="model">${ui("model")}</button>
         <button class="btn btn-sm" data-a="ai">${aiOnline() ? "🤖 AI feedback" : "🔎 Quick feedback"}</button>
         <span style="flex:1"></span>
-        <button class="btn btn-primary btn-sm" data-a="go">Continue ▶</button>
+        <button class="btn btn-primary btn-sm" data-a="go">${ui("go")}</button>
       </div><div class="out"></div></div>`;
     stageEl.appendChild(ov);
     const ta = $("textarea", ov), out = $(".out", ov);
     ta.oninput = debounce(() => store.setPause(m.id, key, { answer: ta.value }));
-    $("[data-a=model]", ov).onclick = () => { out.innerHTML = `<div class="model-answer"><b>Model response.</b> ${esc(p.model)}</div>`; store.setPause(m.id, key, { seen: true }); };
+    $("[data-a=model]", ov).onclick = () => { out.innerHTML = `<div class="model-answer"><b>${ui("modelH")}</b> ${esc(p.model)}</div>`; store.setPause(m.id, key, { seen: true }); };
     $("[data-a=ai]", ov).onclick = async e => {
       e.target.disabled = true; out.innerHTML = `<div class="ai-answer typing"></div>`;
       try { const r = await feedback({ question: p.question, answer: ta.value, model: p.model, module: m }); out.innerHTML = `<div class="ai-answer">${esc(r)}</div>`; }
       catch (err) { out.innerHTML = `<div class="ai-answer">The AI service isn't reachable right now (${esc(err.message)}). Compare with the model response instead.</div>`; }
       e.target.disabled = false;
     };
-    $("[data-a=go]", ov).onclick = () => { ov.remove(); playing = true; playBtn.textContent = "⏸ Pause"; show(i + 1); };
+    $("[data-a=go]", ov).onclick = () => { ov.remove(); playing = true; playBtn.textContent = ui("pause"); show(i + 1); };
     ta.focus({ preventScroll: true });
   }
   playBtn.onclick = () => {
-    playing = !playing; playBtn.textContent = playing ? "⏸ Pause" : "▶ Play";
+    playing = !playing; playBtn.textContent = playing ? ui("pause") : ui("play");
     if (playing) show(i < 0 || i >= steps.length - 1 ? 0 : i + 1); else { clearTimeout(timer); speechSynthesis?.cancel?.(); }
   };
   $("#vNext").onclick = () => show(i + 1);
@@ -756,8 +834,9 @@ function viewSkeHome() {
 }
 function viewSkePart(id) {
   skeNavState(); bg.setMode("calm");
-  const p = SKE.parts[id];
-  if (!p) return viewNotFound();
+  if (!SKE.parts[id]) return viewNotFound();
+  const loc = localized("ske", id, SKE.parts[id], () => { if (location.hash === `#/ske/${id}`) { const y = scrollY; viewSkePart(id); scrollTo(0, y); } });
+  const p = loc.obj;
   const i = SKE.order.indexOf(id), prev = SKE.order[i - 1], next = SKE.order[i + 1];
   const g = SKE.groups.find(x => x.id === p.group);
   const done = skeDone().has(id);
@@ -768,6 +847,7 @@ function viewSkePart(id) {
     <h1>${esc(p.title)}</h1>
     <p class="study-time" id="studyTime"></p>
     ${lms.readinessBanner?.() || ""}
+    ${langBanner(loc.state)}
   </div>
   <div class="wrap" style="padding-bottom:4rem;max-width:960px">
     ${draft}
@@ -780,7 +860,8 @@ function viewSkePart(id) {
   </div>`;
   $("#skeDone").onclick = () => { skeSetDone(id, !done); viewSkePart(id); };
   paintStudyTime();
-  window.scrollTo(0, 0);
+  bindLearnLinks();
+  if (loc.state !== "loading") window.scrollTo(0, 0);
 }
 
 // ---------- routing ----------
@@ -914,6 +995,8 @@ async function boot() {
   syncStage();
   lms.init({ app, esc, $, $$, setNav, bg: { setMode: m => bg.setMode(m) } }).then(() => { if (/^#\/(programmes?|account|certificate)/.test(location.hash)) route(); });
   $("#stageSelect").onchange = e => { store.setStage(e.target.value); route(); };
+  $("#learnSelect").value = store.learn(); document.documentElement.lang = store.learn();
+  $("#learnSelect").onchange = e => setLearn(e.target.value);
   $("#menuBtn").onclick = () => $("#mainnav").classList.toggle("open");
   $("#mainnav").onclick = () => $("#mainnav").classList.remove("open");
   if (CFG.site === "demo") {

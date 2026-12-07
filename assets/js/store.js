@@ -16,6 +16,9 @@ export const store = {
   stage: () => state.stage || "Beginner",
   setStage(s) { state.stage = s; save(); },
   lang: () => state.lang || "ha",
+  // Language the learner studies in ("en" = English master text). Separate from the glossary highlight.
+  learn: () => state.learn || "en",
+  setLearn(l) { state.learn = l; if (l !== "en") state.lang = l; save(); },
   setLang(l) { state.lang = l; save(); },
   profile: () => state.profile || {},
   setProfile(p) { state.profile = Object.assign({}, state.profile, p); save(); },

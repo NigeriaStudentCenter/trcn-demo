@@ -513,3 +513,20 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
 .lms-tr { display: block; font-size: .85em; opacity: .8; font-style: italic; margin-top: .15rem; }
 .cert .lms-tr { opacity: .75; }
 .lms-check { display: flex; gap: .5rem; align-items: flex-start; margin: .2rem 0 1rem; }
+/* learning languages */
+.lang-pill select { max-width: 7.5rem; }
+.lang-banner { margin-top: 1rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: 12px; font-size: .9rem; background: rgba(255,255,255,.04); }
+.lang-banner.draft { border-color: var(--gold); }
+.link-btn { background: none; border: 0; padding: 0; color: var(--green-2); text-decoration: underline; cursor: pointer; font: inherit; }
+.sub-lang select { background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: .15rem .3rem; font: inherit; font-size: .85rem; }
+.sub-lang select option { color: #111; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 600px) { .lang-pill span[aria-hidden] { display: none; } .lang-pill select { max-width: 5.5rem; } }
+@media (max-width: 600px) {
+  .topbar-tools { gap: .3rem; }
+  .stage-pill { padding-left: .5rem; padding-right: .3rem; }
+  .stage-pill > span:first-child { display: none; }
+  .stage-pill select { max-width: 5.4rem; font-size: .85rem; }
+  .lang-pill select { max-width: 4.8rem; }
+}
+@media (max-width: 420px) { .brand-text { display: none; } }
