@@ -424,8 +424,8 @@ function bindVideo(m) {
   // Resolves when the line has been spoken (natural Nigerian voice first, device voice as fallback).
   async function say(text) {
     if (!voice.checked || !text) return false;
-    if (L === "en" && await tts.speakNatural(text)) return true;
-    if (L === "en" && !voice.checked) return false;
+    if (await tts.speakNatural(text, L)) return true;
+    if (!voice.checked) return false;
     return tts.speakAsync(text, L);
   }
   const who = $("#vWho");
@@ -439,7 +439,7 @@ function bindVideo(m) {
   if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", fillVoices);
   voice.addEventListener("change", () => {
     fillVoices();
-    if (voice.checked && L !== "en" && !pickVoice()) sub.innerHTML = `<em>${esc(ui("noVoice"))}</em>`;
+    if (voice.checked && L !== "en" && !tts.naturalOn(L) && !pickVoice()) sub.innerHTML = `<em>${esc(ui("noVoice"))}</em>`;
     if (!voice.checked) tts.stop();
   });
   $("#vLang").onchange = e => setLearn(e.target.value);
@@ -469,7 +469,7 @@ function bindVideo(m) {
     }
     // With the voice on, move to the next line when the speaker finishes; otherwise use a reading-time pause.
     const me = ++turn, next = steps[i + 1];
-    if (next?.text && voice.checked) tts.prefetch(next.text);
+    if (next?.text && voice.checked) tts.prefetch(next.text, L);
     if (!playing) return;
     if (voice.checked) spoken.then(done => { if (me === turn && playing) timer = setTimeout(() => show(i + 1), done ? 450 : Math.max(2600, (st.text || "").length * 55)); });
     else timer = setTimeout(() => show(i + 1), Math.max(2600, (st.text || "").length * 55));
@@ -1018,7 +1018,7 @@ async function boot() {
   syncStage();
   lms.init({ app, esc, $, $$, setNav, bg: { setMode: m => bg.setMode(m) } }).then(() => { if (/^#\/(programmes?|account|certificate)/.test(location.hash)) route(); });
   $("#stageSelect").onchange = e => { store.setStage(e.target.value); route(); };
-  tts.setNaturalEndpoint(CFG.aiEndpoint);
+  tts.setNaturalEndpoint(CFG.aiEndpoint, CFG.naturalVoices);
   $("#learnSelect").value = store.learn(); document.documentElement.lang = store.learn();
   $("#learnSelect").onchange = e => setLearn(e.target.value);
   $("#menuBtn").onclick = () => $("#mainnav").classList.toggle("open");

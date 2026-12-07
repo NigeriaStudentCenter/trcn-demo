@@ -6,5 +6,6 @@ window.TRCN_CONFIG = {
   lms: false,
   fullCourseUrl: "https://trcncpd.com",
   demoUrl: "https://trcn.bsoedu.org",
-  aiEndpoint: "https://trcn-ai-tutor.john-180.workers.dev"
+  aiEndpoint: "https://trcn-ai-tutor.john-180.workers.dev",
+  naturalVoices: { ha: "spitch-amina", yo: "spitch-sade", ig: "spitch-ngozi" }
 };

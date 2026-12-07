@@ -92,18 +92,24 @@ export function speakAsync(text, lang = "en") {
 // "Ezinne": Microsoft's neural Nigerian English voice, served by our Worker. Used for English unless the learner
 // picks a device voice instead. If the server voice is not available, the device voice takes over.
 export const NATURAL = "__natural";
-let base = "", naturalDown = false, audio = null;
-export function setNaturalEndpoint(u) { base = (u || "").replace(/\/$/, ""); }
-export function naturalOn() { return !!base && !naturalDown && (!chosenName() || chosenName() === NATURAL); }
-const naturalUrl = t => `${base}/tts?v=ezinne&t=${encodeURIComponent(t.replace(/\s+/g, " ").trim())}`;
-export function prefetch(text) { if (text && naturalOn()) fetch(naturalUrl(text)).catch(() => {}); }
-export function speakNatural(text) {
+// Hausa, Yoruba and Igbo use the Nigerian voices set in config.js (naturalVoices), e.g. { ha: "spitch-amina" }.
+let base = "", voices = { en: "ezinne" }, down = {}, audio = null;
+export function setNaturalEndpoint(u, map) { base = (u || "").replace(/\/$/, ""); voices = { en: "ezinne", ...(map || {}) }; }
+export function naturalOn(lang = "en") {
+  const v = voices[lang];
+  return !!base && !!v && !down[v] && (lang !== "en" || !chosenName() || chosenName() === NATURAL);
+}
+export const naturalName = lang => ({ ezinne: "Ezinne", amina: "Amina", zainab: "Zainab", sade: "Sade", funmi: "Funmi", ngozi: "Ngozi", amara: "Amara" })[String(voices[lang] || "").replace(/^spitch-/, "")] || "Nigerian voice";
+const naturalUrl = (t, lang) => `${base}/tts?v=${encodeURIComponent(voices[lang])}&t=${encodeURIComponent(t.replace(/\s+/g, " ").trim())}`;
+export function prefetch(text, lang = "en") { if (text && naturalOn(lang)) fetch(naturalUrl(text, lang)).catch(() => {}); }
+export function speakNatural(text, lang = "en") {
   return new Promise(res => {
-    if (!text || !naturalOn()) return res(false);
+    if (!text || !naturalOn(lang)) return res(false);
     stop();
-    audio = new Audio(naturalUrl(text));
+    const v = voices[lang];
+    audio = new Audio(naturalUrl(text, lang));
     audio.onended = () => res(true);
-    audio.onerror = () => { naturalDown = true; res(false); };
+    audio.onerror = () => { down[v] = true; res(false); };
     audio.play().catch(() => res(false));
   });
 }
