@@ -483,7 +483,7 @@ function bindVideo(m) {
       <textarea placeholder="${esc(ui("typeFirst"))}">${esc(saved.answer || "")}</textarea>
       <div class="actions" style="display:flex;flex-wrap:wrap;gap:.5rem">
         <button class="btn btn-sm" data-a="model">${ui("model")}</button>
-        <button class="btn btn-sm" data-a="ai">${aiOnline() ? "🤖 AI feedback" : "🔎 Quick feedback"}</button>
+        <button class="btn btn-sm" data-a="ai">${aiOnline() ? "🎓 Tutor feedback" : "🔎 Quick feedback"}</button>
         <span style="flex:1"></span>
         <button class="btn btn-primary btn-sm" data-a="go">${ui("go")}</button>
       </div><div class="out"></div></div>`;
@@ -494,7 +494,7 @@ function bindVideo(m) {
     $("[data-a=ai]", ov).onclick = async e => {
       e.target.disabled = true; out.innerHTML = `<div class="ai-answer typing"></div>`;
       try { const r = await feedback({ question: p.question, answer: ta.value, model: p.model, module: m }); out.innerHTML = `<div class="ai-answer">${esc(r)}</div>`; }
-      catch (err) { out.innerHTML = `<div class="ai-answer">The AI service isn't reachable right now (${esc(err.message)}). Compare with the model response instead.</div>`; }
+      catch (err) { out.innerHTML = `<div class="ai-answer">The Online Tutor isn't reachable right now (${esc(err.message)}). Compare with the model response instead.</div>`; }
       e.target.disabled = false;
     };
     $("[data-a=go]", ov).onclick = () => { ov.remove(); playing = true; playBtn.textContent = ui("pause"); show(i + 1); };
@@ -535,7 +535,7 @@ function secQuiz(m) {
         <textarea placeholder="Your answer…">${esc(s.answer || "")}</textarea>
         <div class="actions">
           <button class="btn btn-sm" data-a="reveal">Show answer</button>
-          <button class="btn btn-sm" data-a="ai">${aiOnline() ? "🤖 Mark with AI" : "🔎 Quick check"}</button>
+          <button class="btn btn-sm" data-a="ai">${aiOnline() ? "🎓 Tutor marking" : "🔎 Quick check"}</button>
           <button class="btn btn-sm" data-a="right">✓ I got it</button>
           <button class="btn btn-sm" data-a="wrong">✗ Not yet</button>
         </div><div class="out">${s.revealed ? `<div class="model-answer"><b>Answer.</b> ${esc(q.a)}</div>` : ""}</div></div>`;
@@ -565,7 +565,7 @@ function bindQuiz(m) {
       if (a === "ai") {
         e.target.disabled = true; out.innerHTML = `<div class="ai-answer typing"></div>`;
         try { const r = await gradeQuiz({ question: q.q, answer: ta.value, model: q.a, module: m }); out.innerHTML = `<div class="ai-answer">${esc(r.text)}</div>`; mark(r.right ? "right" : "wrong"); }
-        catch (err) { out.innerHTML = `<div class="ai-answer">AI marking isn't available (${esc(err.message)}). Use “Show answer” and mark yourself.</div>`; }
+        catch (err) { out.innerHTML = `<div class="ai-answer">Tutor marking isn't available (${esc(err.message)}). Use “Show answer” and mark yourself.</div>`; }
         e.target.disabled = false;
       }
     };
@@ -781,7 +781,7 @@ Each module ends with an **assessor sign-off**. Complete the activities for your
 The English text is the master edition. Each module includes a draft glossary in **Hausa, Yoruba and Igbo** for the language panels; terms marked “panel to agree” are awaiting panel decisions. Full translations will follow panel review, back-translation and piloting.
 
 ### The Online Tutor
-The tutor answers questions about the module you are studying and gives feedback on your answers. ${aiOnline() ? "It is connected to an AI service." : "It is currently in **offline mode**: it searches the course text and gives keyword-based feedback. Full AI will be switched on by the course team."} Always use your own professional judgement; the AI can make mistakes.
+The tutor answers questions about the module you are studying and gives feedback on your answers. ${aiOnline() ? "It is fully online." : "It is currently in **offline mode**: it searches the course text and gives keyword-based feedback. Full tutor feedback will be switched on by the course team."} Always use your own professional judgement; the Online Tutor can make mistakes.
 
 ### Your data
 Your profile, notes, answers and signatures are stored **only in this browser**. Use *My progress → Download* to keep a backup.

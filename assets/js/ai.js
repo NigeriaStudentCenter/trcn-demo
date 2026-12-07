@@ -13,7 +13,7 @@ async function callWorker(body) {
   const r = await fetch(endpoint() + "/chat", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
-  if (!r.ok) throw new Error((await r.text()) || `AI service error ${r.status}`);
+  if (!r.ok) throw new Error((await r.text()) || `Online Tutor error ${r.status}`);
   const j = await r.json();
   return j.reply;
 }
@@ -51,7 +51,7 @@ function offlineFeedback(answer, model) {
   const hit = m.filter(w => a.has(w)), miss = m.filter(w => !a.has(w));
   const pct = m.length ? Math.round(100 * hit.length / m.length) : 0;
   let verdict = pct >= 55 ? "Strong answer: you covered most of the key ideas." : pct >= 30 ? "Good start: you covered some key ideas." : "Your answer misses several key ideas.";
-  return `Offline check (keyword match, not AI): ${verdict}\n\nKey ideas you mentioned: ${hit.slice(0, 8).join(", ") || "none detected"}\nIdeas to consider adding: ${miss.slice(0, 8).join(", ") || "none"}\n\nCompare with the model response, and discuss it with your facilitator or mentor.`;
+  return `Offline check (keyword match, not the Online Tutor): ${verdict}\n\nKey ideas you mentioned: ${hit.slice(0, 8).join(", ") || "none detected"}\nIdeas to consider adding: ${miss.slice(0, 8).join(", ") || "none"}\n\nCompare with the model response, and discuss it with your facilitator or mentor.`;
 }
 
 // ---------- public API ----------
