@@ -421,16 +421,21 @@ function bindVideo(m) {
   // English uses the site-wide voice (a female African English voice where the device has one).
   const L = store.learn();
   const pickVoice = () => tts.voiceFor(L);
-  function say(text) { if (voice.checked) tts.speak(text, L); }
+  // Resolves when the line has been spoken (natural Nigerian voice first, device voice as fallback).
+  async function say(text) {
+    if (!voice.checked || !text) return false;
+    if (L === "en" && await tts.speakNatural(text)) return true;
+    if (L === "en" && !voice.checked) return false;
+    return tts.speakAsync(text, L);
+  }
   const who = $("#vWho");
   function fillVoices() {
     const list = L === "en" ? tts.englishVoices() : [];
-    who.hidden = !voice.checked || list.length < 2;
-    if (!list.length) return;
-    const cur = tts.voiceFor("en")?.name;
-    who.innerHTML = list.slice(0, 25).map(v => `<option value="${esc(v.name)}" ${v.name === cur ? "selected" : ""}>${esc(v.name.replace(/^(Microsoft|Google|Apple)\s+/, "").replace(/\s*\(.*?\)\s*-?/, " ").trim())} · ${esc(v.lang)}</option>`).join("");
+    who.hidden = !voice.checked || L !== "en";
+    const cur = tts.naturalOn() ? tts.NATURAL : tts.voiceFor("en")?.name;
+    who.innerHTML = `<option value="${tts.NATURAL}" ${cur === tts.NATURAL ? "selected" : ""}>Ezinne · Nigerian (natural)</option>` + list.slice(0, 25).map(v => `<option value="${esc(v.name)}" ${v.name === cur ? "selected" : ""}>${esc(v.name.replace(/^(Microsoft|Google|Apple)\s+/, "").replace(/\s*\(.*?\)\s*-?/, " ").trim())} · ${esc(v.lang)}</option>`).join("");
   }
-  who.onchange = () => { tts.choose(who.value); tts.speak("Good morning, class.", "en"); };
+  who.onchange = () => { tts.choose(who.value); say("Good morning, class."); };
   if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", fillVoices);
   voice.addEventListener("change", () => {
     fillVoices();
@@ -443,8 +448,9 @@ function bindVideo(m) {
     const prefix = html.prefix || "";
     typing = setInterval(() => { k += 2; sub.innerHTML = prefix + esc(plain.slice(0, k)); if (k >= plain.length) clearInterval(typing); }, 18);
   }
+  let turn = 0, spoken = Promise.resolve(false);
   function show(n) {
-    clearTimeout(timer);
+    clearTimeout(timer); tts.stop();
     i = Math.max(0, Math.min(steps.length - 1, n));
     const st = steps[i], s = v.scenes[st.si];
     $$("#sceneDots button").forEach((b, k) => b.classList.toggle("on", k === st.si));
@@ -452,16 +458,21 @@ function bindVideo(m) {
     $(".pause-overlay", stageEl)?.remove();
     if (st.kind === "title") {
       classroom?.setScene({ ...s, label: ui("scene") }, s.n);
-      typeText({ prefix: `<em>` }, st.text || s.title); say(st.text || s.title);
+      typeText({ prefix: `<em>` }, st.text || s.title); spoken = say(st.text || s.title);
     } else if (st.kind === "line") {
       classroom?.speak(st.who || null);
-      typeText({ prefix: st.who ? `<b>${esc(st.who)}:</b> ` : "<em>" }, st.text); say(st.text);
+      typeText({ prefix: st.who ? `<b>${esc(st.who)}:</b> ` : "<em>" }, st.text); spoken = say(st.text);
     } else {
       classroom?.speak(null); playing = false; playBtn.textContent = ui("play");
       pauseCard(st.pause);
       return;
     }
-    if (playing) timer = setTimeout(() => show(i + 1), Math.max(2600, (st.text || "").length * 55));
+    // With the voice on, move to the next line when the speaker finishes; otherwise use a reading-time pause.
+    const me = ++turn, next = steps[i + 1];
+    if (next?.text && voice.checked) tts.prefetch(next.text);
+    if (!playing) return;
+    if (voice.checked) spoken.then(done => { if (me === turn && playing) timer = setTimeout(() => show(i + 1), done ? 450 : Math.max(2600, (st.text || "").length * 55)); });
+    else timer = setTimeout(() => show(i + 1), Math.max(2600, (st.text || "").length * 55));
   }
   function pauseCard(p) {
     const key = `p${p.n}`, saved = store.mod(m.id).pauses[key] || {};
@@ -491,7 +502,7 @@ function bindVideo(m) {
   }
   playBtn.onclick = () => {
     playing = !playing; playBtn.textContent = playing ? ui("pause") : ui("play");
-    if (playing) show(i < 0 || i >= steps.length - 1 ? 0 : i + 1); else { clearTimeout(timer); speechSynthesis?.cancel?.(); }
+    if (playing) show(i < 0 || i >= steps.length - 1 ? 0 : i + 1); else { clearTimeout(timer); turn++; tts.stop(); }
   };
   $("#vNext").onclick = () => show(i + 1);
   $("#vPrev").onclick = () => show(i - 1);
@@ -925,7 +936,7 @@ function studyStrip() {
   return `<div class="study-strip" aria-label="Study time over the last 14 days">${out.map(([d, v]) => `<span title="${d}: ${fmtMin(v)}"><i style="height:${Math.max(v ? 8 : 2, Math.round(100 * v / max))}%"></i><small>${new Date(d).toLocaleDateString("en-GB", { weekday: "narrow" })}</small></span>`).join("")}</div>`;
 }
 
-function route() { flushStudy(); studyId = null; routeAsync().catch(e => { app.innerHTML = `<div class="wrap page-head"><h1>Couldn't load the course</h1><p class="muted">${esc(e.message)}</p></div>`; }); }
+function route() { flushStudy(); studyId = null; tts.stop(); routeAsync().catch(e => { app.innerHTML = `<div class="wrap page-head"><h1>Couldn't load the course</h1><p class="muted">${esc(e.message)}</p></div>`; }); }
 async function routeAsync() {
   const hh = location.hash.replace(/^#/, "") || "/";
   const [, ta, tb] = hh.split("/");
@@ -1007,6 +1018,7 @@ async function boot() {
   syncStage();
   lms.init({ app, esc, $, $$, setNav, bg: { setMode: m => bg.setMode(m) } }).then(() => { if (/^#\/(programmes?|account|certificate)/.test(location.hash)) route(); });
   $("#stageSelect").onchange = e => { store.setStage(e.target.value); route(); };
+  tts.setNaturalEndpoint(CFG.aiEndpoint);
   $("#learnSelect").value = store.learn(); document.documentElement.lang = store.learn();
   $("#learnSelect").onchange = e => setLearn(e.target.value);
   $("#menuBtn").onclick = () => $("#mainnav").classList.toggle("open");

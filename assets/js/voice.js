@@ -73,4 +73,38 @@ export function speak(text, lang = "en") {
   speechSynthesis.speak(u);
   return true;
 }
-export function stop() { if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+// Like speak(), but resolves when the device has finished speaking.
+export function speakAsync(text, lang = "en") {
+  return new Promise(res => {
+    if (!("speechSynthesis" in window) || !text) return res(false);
+    const v = voiceFor(lang);
+    if (lang !== "en" && !v) return res(false);
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = v?.lang || "en-NG"; if (v) u.voice = v; u.rate = 0.95;
+    u.pitch = v && !isFemaleAfrican(v) && has(v, OTHER_FEMALE) < 0 ? 1.15 : 1.0;
+    u.onend = () => res(true); u.onerror = () => res(false);
+    speechSynthesis.speak(u);
+  });
+}
+
+// ---------- Natural voice (recorded once by the server, then cached) ----------
+// "Ezinne": Microsoft's neural Nigerian English voice, served by our Worker. Used for English unless the learner
+// picks a device voice instead. If the server voice is not available, the device voice takes over.
+export const NATURAL = "__natural";
+let base = "", naturalDown = false, audio = null;
+export function setNaturalEndpoint(u) { base = (u || "").replace(/\/$/, ""); }
+export function naturalOn() { return !!base && !naturalDown && (!chosenName() || chosenName() === NATURAL); }
+const naturalUrl = t => `${base}/tts?v=ezinne&t=${encodeURIComponent(t.replace(/\s+/g, " ").trim())}`;
+export function prefetch(text) { if (text && naturalOn()) fetch(naturalUrl(text)).catch(() => {}); }
+export function speakNatural(text) {
+  return new Promise(res => {
+    if (!text || !naturalOn()) return res(false);
+    stop();
+    audio = new Audio(naturalUrl(text));
+    audio.onended = () => res(true);
+    audio.onerror = () => { naturalDown = true; res(false); };
+    audio.play().catch(() => res(false));
+  });
+}
+export function stop() { if ("speechSynthesis" in window) speechSynthesis.cancel(); if (audio) { audio.onended = null; audio.pause(); audio = null; } }
