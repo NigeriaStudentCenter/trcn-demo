@@ -182,6 +182,7 @@ function viewModule(id) {
   const m = DATA.modules[id];
   currentModule = m;
   store.touch(id);
+  studyId = id;
   const stage = store.stage();
   const s = m.sections;
   const titles = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.heading]));
@@ -194,6 +195,8 @@ function viewModule(id) {
     <span class="eyebrow">${esc(m.subtheme || "Module")}</span>
     <h1 style="font-size:clamp(1.8rem,3.6vw,2.8rem)">Module ${m.id}: ${esc(m.title)}</h1>
     <p class="standard">${esc(m.standard)}</p>
+    <p class="study-time" id="studyTime"></p>
+    ${lms.readinessBanner?.() || ""}
   </div>
   <div class="wrap module-layout">
     <nav class="toc no-print" id="toc">${toc}<div class="toc-progress"><div class="progress"><i id="tocBar" style="width:0%"></i></div></div></nav>
@@ -214,6 +217,7 @@ function viewModule(id) {
   bindStandard(m); bindActivities(m); bindQuiz(m); bindGlossary(m); bindSignoff(m);
   if (m.video) bindVideo(m);
   watchSections(m);
+  paintStudyTime();
   window.scrollTo(0, 0);
 }
 
@@ -596,6 +600,17 @@ function viewDashboard() {
         <label>Language I am taking the course in<select name="language">${["English", "Hausa", "Yoruba", "Igbo"].map(x => `<option ${p.language === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
         <label>Stage I am working towards<select name="stage">${STAGES.map(x => `<option ${store.stage() === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
       </form></div>
+    ${(() => {
+      const ids = all.map(m => m.id), attended = ids.filter(x => store.time(x) >= ATTEND_MIN * 60).length;
+      const total = Object.values(store.days()).reduce((a, b) => a + b, 0), nDays = Object.keys(store.days()).length;
+      return `<div class="card" style="margin-bottom:1.5rem"><h2>Attendance and study time</h2>
+        <div class="lms-facts lms-facts-sm"><div><b>${ids.length ? Math.round(100 * attended / ids.length) : 0}%</b><span>attendance (${attended} of ${ids.length} modules)</span></div><div><b>${fmtMin(total)}</b><span>active study logged</span></div><div><b>${nDays}</b><span>days you studied</span></div></div>
+        ${studyStrip()}
+        <p class="muted small">A module counts as attended after ${ATTEND_MIN} minutes of active study on its page. Time counts only while the page is open and you are using it, or while a video plays. Your provider uses this record in place of live-session attendance.</p></div>`;
+    })()}
+    <div class="card" style="margin-bottom:1.5rem" id="offlineCard"><h2>Study offline</h2>
+      <p class="small">Save the course on this device once, on Wi-Fi if you can, and you can keep studying with no data. Your progress is kept on the device and sent to your account when you reconnect.</p>
+      <button class="btn btn-primary" id="offBtn">⬇ Save the course for offline use</button> <span id="offMsg" class="small muted"></span></div>
     ${DATA.domains.map((d, i) => `<div class="card dash-domain" style="margin-bottom:1rem">
       <div><h3 style="color:${DOMAIN_ACCENT[i]}">Domain ${d.n}: ${esc(d.name)}</h3><div class="progress"><i style="width:${domainProgress(d)}%"></i></div><p class="muted small">${domainProgress(d)}% complete</p></div>
       <div class="mod-chips">${d.modules.map(m => { const st = hasModule(m.id) ? store.status(m.id, DATA.modules[m.id]) : "locked"; return `<a class="${st}" href="#/module/${m.id}" title="${esc(m.title)}">${m.id}${st === "locked" ? " 🔒" : ""}</a>`; }).join("")}</div></div>`).join("")}
@@ -609,9 +624,44 @@ function viewDashboard() {
     const { stage, ...rest } = fd; store.setProfile(rest); if (stage !== store.stage()) { store.setStage(stage); syncStage(); }
   }, 300));
   $("#bkDown").onclick = () => download("TRCN-CPD-progress.json", store.export());
+  offlineStatus();
+  $("#offBtn").onclick = saveOffline;
   $("#bkUp").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { store.import(await f.text()); syncStage(); viewDashboard(); } catch { alert("That file isn't a valid progress backup."); } };
   $("#bkReset").onclick = () => { if (confirm("Delete all your progress, notes and signatures in this browser?")) { store.reset(); syncStage(); viewDashboard(); } };
 }
+
+// ---------- offline ----------
+const OFFLINE_FILES = () => [TRACKS.teaching.url(), TRACKS.leadership.url(), CFG.skeUrl || "content/ske.json", "content/programmes.json"].filter(Boolean);
+async function offlineStatus() {
+  const el = $("#offMsg"); if (!el || !("caches" in window)) { if (el) el.textContent = "This browser cannot save the course for offline use."; return; }
+  const c = await caches.open("trcn-offline-content");
+  const have = await Promise.all(OFFLINE_FILES().map(u => { const a = new URL(u, location.href); return c.match(a.origin + a.pathname); }));
+  const n = have.filter(Boolean).length;
+  el.textContent = n === OFFLINE_FILES().length ? "✓ Saved on this device. You can study offline." : n ? `${n} of ${OFFLINE_FILES().length} course files saved.` : "";
+}
+async function saveOffline() {
+  const b = $("#offBtn"), el = $("#offMsg");
+  if (!navigator.onLine) { el.textContent = "You are offline. Connect once to save the course."; return; }
+  const big = navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || "");
+  if (big && !confirm("This downloads about 2 MB (compressed). Your connection looks slow or is on data saver. Continue?")) return;
+  b.disabled = true; el.textContent = "Saving…";
+  try {
+    const c = await caches.open("trcn-offline-content");
+    for (const u of OFFLINE_FILES()) {
+      const abs = new URL(u, location.href); const r = await fetch(abs.href, { cache: "no-cache" });
+      if (r.ok) { const h = new Headers(r.headers); h.set("x-saved-at", String(Date.now())); await c.put(abs.origin + abs.pathname, new Response(await r.blob(), { status: 200, headers: h })); }
+    }
+    el.textContent = "✓ Saved on this device. You can study offline.";
+  } catch { el.textContent = "Could not finish saving. Try again on a stronger connection."; }
+  b.disabled = false;
+}
+function paintOnline() {
+  let el = document.getElementById("netPill");
+  if (navigator.onLine) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "netPill"; el.className = "net-pill"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = "Offline: you can keep studying. Your work is saved on this device and syncs when you reconnect.";
+}
+addEventListener("online", paintOnline); addEventListener("offline", paintOnline);
 
 function viewAbout() {
   setNav("about"); bg.setMode("calm");
@@ -711,10 +761,13 @@ function viewSkePart(id) {
   const i = SKE.order.indexOf(id), prev = SKE.order[i - 1], next = SKE.order[i + 1];
   const g = SKE.groups.find(x => x.id === p.group);
   const done = skeDone().has(id);
+  studyId = id;
   const draft = id === "safeguarding-draft" ? `<div class="card" style="border-color:var(--gold);margin-bottom:1.5rem"><b>Draft under review.</b> This safeguarding material is being reviewed by a qualified safeguarding professional before final release. Always follow your school's child protection policy and report concerns to your Designated Safeguarding Lead (DSL) the same day.</div>` : "";
   app.innerHTML = `<div class="wrap page-head">
     <div class="crumbs"><a href="#/ske">SKE course</a> / ${esc(g ? g.name : "")}</div>
     <h1>${esc(p.title)}</h1>
+    <p class="study-time" id="studyTime"></p>
+    ${lms.readinessBanner?.() || ""}
   </div>
   <div class="wrap" style="padding-bottom:4rem;max-width:960px">
     ${draft}
@@ -726,6 +779,7 @@ function viewSkePart(id) {
     </div>
   </div>`;
   $("#skeDone").onclick = () => { skeSetDone(id, !done); viewSkePart(id); };
+  paintStudyTime();
   window.scrollTo(0, 0);
 }
 
@@ -748,7 +802,37 @@ async function loadTrack(t) {
   return true;
 }
 function syncStage() { $("#stageSelect").value = store.stage(); }
-function route() { routeAsync().catch(e => { app.innerHTML = `<div class="wrap page-head"><h1>Couldn't load the course</h1><p class="muted">${esc(e.message)}</p></div>`; }); }
+// ---------- attendance: active study time on module and SKE pages ----------
+// Counts only while the page is visible and the learner has interacted in the last 2 minutes
+// (or a video is playing). Saved every minute to this browser, and synced to the account when signed in.
+const ATTEND_MIN = 20;
+let studyId = null, lastAct = Date.now(), pendingSec = 0;
+["pointerdown", "keydown", "scroll", "touchstart", "mousemove"].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+function flushStudy() { if (studyId && pendingSec) { store.addTime(studyId, pendingSec); pendingSec = 0; paintStudyTime(); } }
+function fmtMin(sec) { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }
+function paintStudyTime() {
+  const el = document.getElementById("studyTime"); if (!el || !studyId) return;
+  const sec = store.time(studyId) + pendingSec, ok = sec >= ATTEND_MIN * 60;
+  el.innerHTML = `⏱ ${fmtMin(sec)} studied here${ok ? ` · <b>attended</b> ✓` : ` · counts as attended at ${ATTEND_MIN} min`}`;
+  el.classList.toggle("ok", ok);
+}
+setInterval(() => {
+  if (!studyId || document.visibilityState !== "visible") return;
+  const playing = [...document.querySelectorAll("video")].some(v => !v.paused);
+  if (!playing && Date.now() - lastAct > 120_000) return;
+  pendingSec += 15;
+  if (pendingSec >= 60) flushStudy(); else paintStudyTime();
+}, 15_000);
+addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushStudy(); });
+addEventListener("pagehide", flushStudy);
+function studyStrip() {
+  const days = store.days(), out = [];
+  for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10); out.push([d, days[d] || 0]); }
+  const max = Math.max(1800, ...out.map(x => x[1]));
+  return `<div class="study-strip" aria-label="Study time over the last 14 days">${out.map(([d, v]) => `<span title="${d}: ${fmtMin(v)}"><i style="height:${Math.max(v ? 8 : 2, Math.round(100 * v / max))}%"></i><small>${new Date(d).toLocaleDateString("en-GB", { weekday: "narrow" })}</small></span>`).join("")}</div>`;
+}
+
+function route() { flushStudy(); studyId = null; routeAsync().catch(e => { app.innerHTML = `<div class="wrap page-head"><h1>Couldn't load the course</h1><p class="muted">${esc(e.message)}</p></div>`; }); }
 async function routeAsync() {
   const hh = location.hash.replace(/^#/, "") || "/";
   const [, ta, tb] = hh.split("/");
@@ -837,6 +921,7 @@ async function boot() {
     b.innerHTML = `Demo · sample modules from the Teaching and School Leadership courses. The complete courses are at <a href="${esc(CFG.fullCourseUrl)}">${esc(CFG.fullCourseUrl.replace(/^https?:\/\//, ""))}</a>`;
   }
   initTutor();
+  paintOnline();
   // in-page section links shouldn't trigger routing
   document.addEventListener("click", e => {
     const a = e.target.closest("a[href^='#sec-']"); if (!a) return;

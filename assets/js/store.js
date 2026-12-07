@@ -41,7 +41,15 @@ export const store = {
     const score = this.quizScore(id, module?.quiz?.length);
     return actsDone && score !== null && score >= 70 ? "done" : "started";
   },
+  // Active study time, for attendance: seconds per module/part, and the days the learner studied.
+  addTime(id, sec) {
+    state.time = state.time || {}; state.days = state.days || {};
+    const day = new Date().toISOString().slice(0, 10);
+    state.time[id] = (state.time[id] || 0) + sec; state.days[day] = (state.days[day] || 0) + sec; save();
+  },
+  time: id => (state.time || {})[id] || 0,
+  days: () => state.days || {},
   export() { return JSON.stringify(state, null, 2); },
   import(json) { state = Object.assign({ modules: {} }, JSON.parse(json)); save(); },
-  reset() { state = { profile: {}, stage: "Beginner", lang: "ha", modules: {} }; save(); }
+  reset() { state = { profile: {}, stage: "Beginner", lang: "ha", modules: {}, time: {}, days: {} }; save(); }
 };

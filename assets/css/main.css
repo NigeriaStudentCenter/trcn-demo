@@ -492,3 +492,24 @@ body.track-leadership .hero h1 span { background: linear-gradient(135deg, var(--
 .lms-continue h3 { margin: .2rem 0; }
 .lms-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 40px); opacity: 0; transition: .25s; z-index: 9999; background: #0b2e22; color: #e6fff5; border: 1px solid var(--green-2); padding: .8rem 1.1rem; border-radius: 12px; box-shadow: var(--shadow); max-width: min(92vw, 560px); font-weight: 600; pointer-events: none; }
 .lms-toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* attendance, offline, languages */
+.study-time { display: inline-flex; gap: .4rem; align-items: center; font-size: .9rem; color: var(--muted); margin: .6rem 0 0; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 999px; }
+.study-time:empty { display: none; }
+.study-time.ok { color: var(--green-2); border-color: var(--green-2); }
+.lms-banner { margin-top: 1rem; }
+.study-strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; height: 70px; align-items: end; margin: 1rem 0 .4rem; }
+.study-strip span { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.study-strip i { display: block; width: 100%; background: var(--green-2); border-radius: 4px 4px 0 0; opacity: .85; }
+.study-strip small { font-size: .65rem; color: var(--muted); margin-top: 2px; }
+.lms-facts-sm { margin: .5rem 0 1rem; }
+.net-pill { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 9998; background: #3a2a07; color: #ffe9b5; border: 1px solid var(--gold); padding: .5rem .9rem; border-radius: 999px; font-size: .85rem; font-weight: 600; max-width: 92vw; text-align: center; }
+.lms-ready { border-color: var(--gold); margin-bottom: 1.5rem; }
+.lms-ready h3 { margin: .2rem 0 .4rem; }
+.lms-inline { display: flex; gap: .6rem; align-items: flex-end; flex-wrap: wrap; }
+.lms-inline .lms-label { flex: 1 1 220px; margin: 0; }
+.lms-langs { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+.lms-langs button { background: transparent; border: 1px solid var(--line); color: inherit; padding: .35rem .8rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: .85rem; }
+.lms-langs button.on { background: var(--green-2); color: #04140e; border-color: var(--green-2); font-weight: 700; }
+.lms-tr { display: block; font-size: .85em; opacity: .8; font-style: italic; margin-top: .15rem; }
+.cert .lms-tr { opacity: .75; }
+.lms-check { display: flex; gap: .5rem; align-items: flex-start; margin: .2rem 0 1rem; }

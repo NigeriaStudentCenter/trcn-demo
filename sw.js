@@ -1,7 +1,11 @@
 // Offline support. App shell is cached on install; course content is
 // stale-while-revalidate so learners can keep studying without a connection.
 // Bump VERSION whenever shell files change.
-const VERSION = "trcn-v18";
+const VERSION = "trcn-v20";
+// Course content lives in its own cache, kept across versions, so a learner who saved the course for
+// offline use keeps it. It refreshes at most every 12 hours, and not at all when Data Saver is on.
+const CONTENT = "trcn-offline-content";
+const REFRESH_MS = 12 * 3600_000;
 const SHELL = [
   "./",
   "index.html",
@@ -33,7 +37,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== CONTENT).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -56,9 +60,18 @@ self.addEventListener("fetch", e => {
   // Course data: serve cached copy at once, refresh in the background.
   if (/\/content\/.*\.json$/.test(url.pathname)) {
     e.respondWith(
-      caches.match(req, { ignoreSearch: true }).then(cached => {
-        const net = fetch(req).then(r => { if (r.ok) put(req, r.clone()); return r; }).catch(() => cached);
-        return cached || net;
+      caches.open(CONTENT).then(async c => {
+        const key = url.origin + url.pathname;
+        const cached = await c.match(key) || await caches.match(req, { ignoreSearch: true });
+        const age = cached ? Date.now() - (Number(cached.headers.get("x-saved-at")) || 0) : Infinity;
+        const saveData = self.navigator?.connection?.saveData;
+        if (cached && (age < REFRESH_MS || saveData)) return cached;
+        const net = fetch(req).then(async r => {
+          if (r.ok) { const h = new Headers(r.headers); h.set("x-saved-at", String(Date.now())); await c.put(key, new Response(await r.clone().blob(), { status: 200, headers: h })); }
+          return r;
+        }).catch(() => cached || Response.error());
+        if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
+        return net;
       })
     );
     return;

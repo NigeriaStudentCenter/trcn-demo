@@ -41,6 +41,7 @@ function merge(a, b) {
     for (const k of Object.keys(b)) out[k] = k in a ? merge(a[k], b[k]) : b[k];
     return out;
   }
+  if (typeof a === "number" && typeof b === "number") return Math.max(a, b);
   if (a === true || b === true) return true;
   return (a === undefined || a === null || a === "" || a === false) ? b : a;
 }
@@ -81,6 +82,37 @@ function paintAccountBtn() {
 const page = (crumb, title, inner, lead = "") => `<div class="wrap page-head">${crumb ? `<div class="crumbs">${crumb}</div>` : ""}<h1>${title}</h1>${lead ? `<p class="lead muted">${lead}</p>` : ""}</div><div class="wrap lms" style="padding-bottom:4rem">${inner}</div>`;
 const notice = (t, kind = "") => `<div class="card lms-note ${kind}">${t}</div>`;
 const disabledPage = () => (CFG.lms !== false && READY === false) ? page("", "Accounts and certificates", notice("Learner accounts, certificates and TRCN credit tracking are being switched on. Please check back soon. Your progress is safe on this device in the meantime.")) : page("", "Accounts", notice(`Accounts, certificates and TRCN credits are available on the full course at <a href="${D.esc(CFG.fullCourseUrl || "https://trcncpd.com")}/#/account">${D.esc((CFG.fullCourseUrl || "https://trcncpd.com").replace(/^https?:\/\//, ""))}</a>.`));
+// ---------- Interface language for the account and certificate pages ----------
+// English is the master text. Hausa, Yoruba and Igbo are drafts for the language panels to review.
+const UI_LANGS = { en: "English", ha: "Hausa", yo: "Yorùbá", ig: "Igbo" };
+const T = {
+  getStarted: { en: "Get started", ha: "Fara a nan", yo: "Bẹ̀rẹ̀ níbí", ig: "Malite ebe a" },
+  allSet: { en: "You're all set", ha: "Komai ya kammala", yo: "Ohun gbogbo ti ṣetán", ig: "Ihe niile adịla njikere" },
+  stepName: { en: "Add your full name and teaching level", ha: "Saka cikakken sunanka da matakin koyarwarka", yo: "Kọ orúkọ rẹ ní kíkún àti ìpele tí o ń kọ́", ig: "Tinye aha gị zuru ezu na ọkwa ị na-akụzi" },
+  stepTrcn: { en: "Confirm your TRCN registration", ha: "Tabbatar da rajistarka ta TRCN", yo: "Jẹ́rìí sí ìforúkọsílẹ̀ TRCN rẹ", ig: "Kwado ndebanye aha gị na TRCN" },
+  stepId: { en: "Confirm your identity once (NIN or BVN)", ha: "Tabbatar da ko kai wane ne sau ɗaya (NIN ko BVN)", yo: "Jẹ́rìí sí ẹni tí o jẹ́ lẹ́ẹ̀kan (NIN tàbí BVN)", ig: "Kwado onye ị bụ otu ugboro (NIN ma ọ bụ BVN)" },
+  stepGo: { en: "Choose a programme and start learning", ha: "Zaɓi shiri ka fara koyo", yo: "Yan ètò kan kí o sì bẹ̀rẹ̀ ẹ̀kọ́", ig: "Họrọ mmemme ma malite ịmụ ihe" },
+  stepsDone: { en: "{n} of {m} set-up steps done", ha: "An kammala mataki {n} cikin {m}", yo: "Ìgbésẹ̀ {n} nínú {m} ti parí", ig: "Agafela nzọụkwụ {n} n'ime {m}" },
+  details: { en: "Your details", ha: "Bayananka", yo: "Àlàyé rẹ", ig: "Nkọwa gbasara gị" },
+  trcnReg: { en: "TRCN registration", ha: "Rajistar TRCN", yo: "Ìforúkọsílẹ̀ TRCN", ig: "Ndebanye aha TRCN" },
+  idTitle: { en: "Confirm your identity (once)", ha: "Tabbatar da ko kai wane ne (sau ɗaya)", yo: "Jẹ́rìí sí ẹni tí o jẹ́ (lẹ́ẹ̀kan)", ig: "Kwado onye ị bụ (otu ugboro)" },
+  myCerts: { en: "My certificates", ha: "Takardun shaidata", yo: "Àwọn ìwé-ẹ̀rí mi", ig: "Asambodo m" },
+  reminders: { en: "Email reminders", ha: "Tunatarwa ta imel", yo: "Ìránnilétí lórí ímeèlì", ig: "Ncheta site na email" },
+  certTitle: { en: "Certificate of Completion", ha: "Takardar Shaidar Kammalawa", yo: "Ìwé-ẹ̀rí Ìparí Ẹ̀kọ́", ig: "Asambodo Mmecha" },
+  certifies: { en: "This is to certify that", ha: "Wannan yana tabbatar da cewa", yo: "Èyí ń jẹ́rìí pé", ig: "Nke a na-agba akaebe na" },
+  completed: { en: "has successfully completed the Mandatory Continuing Professional Development programme", ha: "ya kammala shirin Ci gaba da Horar da Ƙwarewa na Tilas cikin nasara", yo: "ti parí ètò Ìdàgbàsókè Iṣẹ́-ọwọ́ Tí Ó Pọn Dandan ní àṣeyọrí", ig: "emechala mmemme Mmepe Ọrụ Nkà Na-aga n'ihu Dị Mkpa nke ọma" },
+  draft: { en: "", ha: "Fassarar gwaji ce; kwamitin harshe zai duba ta.", yo: "Ìtumọ̀ àkọ́kọ́ ni; ìgbìmọ̀ èdè yóò ṣàyẹ̀wò rẹ̀.", ig: "Nsụgharị mbụ; ndị otu asụsụ ga-enyocha ya." }
+};
+const uiLang = () => { try { return localStorage.getItem("trcn-ui-lang") || "en"; } catch { return "en"; } };
+const tr = (k, vars = {}) => String((T[k] && (T[k][uiLang()] || T[k].en)) || k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
+// English plus the chosen language underneath, so English-only readers (and TRCN) can always read it.
+const bi = k => uiLang() === "en" ? D.esc(T[k].en) : `${D.esc(T[k].en)}<span class="lms-tr" lang="${uiLang()}">${D.esc(tr(k))}</span>`;
+function langSwitch(onChange) {
+  return `<div class="lms-langs no-print" role="group" aria-label="Language">${Object.entries(UI_LANGS).map(([k, v]) => `<button type="button" data-ui-lang="${k}" class="${uiLang() === k ? "on" : ""}" aria-pressed="${uiLang() === k}">${v}</button>`).join("")}${uiLang() !== "en" ? `<span class="muted small">${D.esc(tr("draft"))}</span>` : ""}</div>`;
+}
+function bindLangSwitch(rerender) {
+  D.app.querySelectorAll("[data-ui-lang]").forEach(b => b.onclick = () => { try { localStorage.setItem("trcn-ui-lang", b.dataset.uiLang); } catch {} rerender(); });
+}
 function toast(msg, ms = 3500) {
   let t = document.getElementById("lmsToast");
   if (!t) { t = document.createElement("div"); t.id = "lmsToast"; t.className = "lms-toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
@@ -166,20 +198,21 @@ async function viewAccount() {
   const u = ME.user;
   const mismatch = ME.trcn?.found && ME.trcn.name_on_register && u.name && !namesMatch(u.name, ME.trcn.name_on_register);
   const steps = [
-    { done: !!(u.name && u.name.trim().split(/\s+/).length >= 2 && u.level), label: "Add your full name and teaching level", href: "#pName" },
-    { done: !!ME.trcn?.found, label: "Confirm your TRCN registration", href: "#trcnNo" },
-    ...(ME.identity?.live ? [{ done: ["VERIFIED", "APPROVED"].includes(ME.identity.check?.status), label: "Confirm your identity once (NIN or BVN)", href: "#identity" }] : []),
-    { done: false, label: "Choose a programme and start learning", href: "#/programmes", go: true }
+    { done: !!(u.name && u.name.trim().split(/\s+/).length >= 2 && u.level), label: bi("stepName"), href: "#pName" },
+    { done: !!ME.trcn?.found, label: bi("stepTrcn"), href: "#trcnNo" },
+    ...(ME.identity?.live ? [{ done: ["VERIFIED", "APPROVED"].includes(ME.identity.check?.status), label: bi("stepId"), href: "#identity" }] : []),
+    { done: false, label: bi("stepGo"), href: "#/programmes", go: true }
   ];
   const nDone = steps.filter(x => x.done).length, ready = steps.slice(0, -1).every(x => x.done);
-  const stepper = `<div class="card lms-steps"><div class="lms-steps-head"><h3>${ready ? "You're all set" : "Get started"}</h3><span class="muted small">${nDone} of ${steps.length - 1} set-up steps done</span></div>
+  const stepper = `<div class="card lms-steps"><div class="lms-steps-head"><h3>${bi(ready ? "allSet" : "getStarted")}</h3><span class="muted small">${D.esc(tr("stepsDone", { n: nDone, m: steps.length - 1 }))}</span></div>
     <div class="progress"><i style="width:${Math.round(100 * nDone / (steps.length - 1))}%"></i></div>
-    <ol>${steps.map((x, i) => `<li class="${x.done ? "ok" : ""}"><span class="dot">${x.done ? "✓" : i + 1}</span>${x.go ? `<a href="${x.href}">${x.label} →</a>` : x.done ? x.label : `<a href="${x.href}" data-jump>${x.label}</a>`}</li>`).join("")}</ol></div>`;
+    <ol>${steps.map((x, i) => `<li class="${x.done ? "ok" : ""}"><span class="dot">${x.done ? "✓" : i + 1}</span>${x.go ? `<a href="${x.href}">${x.label} →</a>` : x.done ? `<span>${x.label}</span>` : `<a href="${x.href}" data-jump>${x.label}</a>`}</li>`).join("")}</ol></div>`;
   D.app.innerHTML = page("", `Hello${u.name ? ", " + D.esc(u.name.split(" ")[0]) : ""}`, `
+    ${langSwitch()}
     ${stepper}
     <div class="grid grid-2">
       <div class="card">
-        <h3>Your details</h3>
+        <h3>${bi("details")}</h3>
         <form id="profileForm" class="lms-form">
           <label class="lms-label">Full name (as it should appear on certificates)<input id="pName" value="${D.esc(u.name)}" required maxlength="120" ${["VERIFIED", "APPROVED"].includes(ME.identity?.check?.status) ? "readonly title=\"Locked after your identity was confirmed\"" : ""}></label>
           <label class="lms-label">State<select id="pState"><option value="">Choose…</option>${STATES.map(s => `<option ${s === u.state ? "selected" : ""}>${s}</option>`).join("")}</select></label>
@@ -187,11 +220,12 @@ async function viewAccount() {
           <label class="lms-label">School<input id="pSchool" value="${D.esc(u.school)}" maxlength="160"></label>
           <label class="lms-label">Phone (optional)<input id="pPhone" value="${D.esc(u.phone)}" maxlength="30" inputmode="tel"></label>
           <p class="muted small">Email: ${D.esc(u.email)}</p>
+          <label class="small lms-check"><input type="checkbox" id="pRem" ${u.reminders !== false ? "checked" : ""}> ${bi("reminders")}: a short email if I stop partway through a programme (at most one every two weeks)</label>
           <button class="btn btn-primary" id="saveProfile">Save</button> <span id="profileMsg" class="small"></span>
         </form>
       </div>
       <div class="card">
-        <h3>TRCN registration</h3>
+        <h3>${bi("trcnReg")}</h3>
         <div id="trcnState">${trcnBlock(ME.trcn)}</div>
         ${mismatch ? notice("⚠️ The name on your profile is different from the name on the TRCN register. Certificates use your profile name, so make sure it matches your TRCN record.", "warn") : ""}
         <form id="trcnForm" class="lms-form">
@@ -200,7 +234,7 @@ async function viewAccount() {
         </form>
       </div>
     </div>
-    <div class="card" style="margin-top:1.5rem" id="identity"><h3>Confirm your identity (once)</h3>
+    <div class="card" style="margin-top:1.5rem" id="identity"><h3>${bi("idTitle")}</h3>
       <div id="idState">${identityBlock(ME.identity)}</div>
       ${ME.identity?.live && !["VERIFIED", "APPROVED", "NEEDS_REVIEW"].includes(ME.identity.check?.status) && (ME.identity.check?.attempts || 0) < 3 ? `
       <form id="idForm" class="lms-form">
@@ -211,7 +245,7 @@ async function viewAccount() {
         <button class="btn btn-primary" id="idBtn">Confirm my identity</button></form>` : ""}
       ${ME.identity?.live && ME.identity.check?.status === "FAILED" && ME.identity.check.attempts >= 3 ? `<p class="small">You have used all 3 attempts. Please contact the course provider, who can confirm your identity another way.</p>` : ""}
     </div>
-    <div class="card" style="margin-top:1.5rem"><h3>My certificates</h3><div id="myCerts"><p class="muted">Loading…</p></div>
+    <div class="card" style="margin-top:1.5rem"><h3>${bi("myCerts")}</h3><div id="myCerts"><p class="muted">Loading…</p></div>
       <p><a class="btn btn-primary" href="#/mcpd">My MCPD credits (3-year record) →</a> <a class="btn" href="#/programmes">Programmes →</a></p></div>
     <div class="card" style="margin-top:1.5rem">
       <h3>Progress</h3><p class="muted small" id="syncNote">Your progress is saved on this device and copied to your account.</p>
@@ -222,10 +256,11 @@ async function viewAccount() {
         <p class="small muted">This removes your details, TRCN check and saved progress from our system. Certificates already issued stay verifiable as a record of the award. This cannot be undone.</p>
         <button class="btn" id="deleteBtn">Delete my account</button></details>
     </div>`);
+  bindLangSwitch(viewAccount);
   D.app.querySelectorAll("[data-jump]").forEach(a => a.onclick = e => { e.preventDefault(); const t = D.$(a.getAttribute("href")); if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" }); t.focus?.(); } });
   D.$("#profileForm").onsubmit = async e => {
     e.preventDefault(); busy(D.$("#saveProfile"), true);
-    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, level: D.$("#pLevel").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value }); paintAccountBtn(); toast("✓ Profile saved"); viewAccount(); return; }
+    try { ME = await api("PUT", "/me", { name: D.$("#pName").value, state: D.$("#pState").value, level: D.$("#pLevel").value, school: D.$("#pSchool").value, phone: D.$("#pPhone").value, reminders: D.$("#pRem").checked }); paintAccountBtn(); toast("✓ Profile saved"); viewAccount(); return; }
     catch (err) { D.$("#profileMsg").textContent = err.message; }
     busy(D.$("#saveProfile"), false);
   };
@@ -340,7 +375,21 @@ async function viewProgramme(id) {
   let st;
   try { st = await api("GET", `/programmes/${id}/status`); } catch (e) { return fail(body, e); }
   const link = m => p.course === "ske" ? `#/ske/${m.id}` : `#/module/${m.id}`;
-  body.innerHTML = `
+  const setup = st.gates.filter(g => ["profile", "trcn", "identity"].includes(g.key) && !g.ok);
+  const startedAny = st.modules.some(m => m.done || m.seconds > 0);
+  const ready = setup.length ? `<div class="card lms-ready" id="readyCard"><span class="eyebrow">${startedAny ? "Still to do" : "Before you start"}</span>
+      <h3>${setup.length === 1 ? "One quick step" : `${setup.length} quick steps`} so nothing holds up your certificate</h3>
+      <p class="small">Do ${setup.length === 1 ? "it" : "them"} now and your certificate can be issued the moment you finish the learning.</p>
+      <ul class="lms-gates">${setup.map(g => `<li>⬜ ${D.esc(g.label.split(" · ")[0])}</li>`).join("")}</ul>
+      ${setup.some(g => g.key === "trcn") ? `<form id="readyTrcn" class="lms-inline"><label class="lms-label">Your TRCN registration number<input id="rTrcn" placeholder="e.g. KD/R/12345" required maxlength="60" value="${D.esc(st.trcn?.reg_no || "")}"></label><button class="btn btn-primary">Check with TRCN</button></form><div id="readyMsg"></div>` : ""}
+      ${setup.some(g => g.key !== "trcn") ? `<p><a class="btn" href="#/account">${setup.some(g => g.key === "identity") ? "Add your name and confirm your identity" : "Add your full name"} →</a></p>` : ""}</div>` : "";
+  const a = st.attendance;
+  const hm = sec => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+  const att = a ? `<div class="card" style="margin-top:1.5rem"><h3>Attendance and study time</h3>
+      <div class="lms-facts lms-facts-sm"><div><b>${a.pct}%</b><span>attendance (${a.attended} of ${a.total} ${p.course === "ske" ? "parts" : "modules"})</span></div><div><b>${hm(a.seconds)}</b><span>active study logged</span></div><div><b>${a.activeDays}</b><span>days you studied</span></div></div>
+      <div class="progress"><i style="width:${a.pct}%"></i></div>
+      <p class="muted small">A ${p.course === "ske" ? "part" : "module"} counts as attended after ${a.minutesPerModule} minutes of active study on its page. Time only counts while the page is open and you are using it.${a.required ? ` This programme needs ${a.required}% attendance for the certificate.` : ""} The same record is used for live sessions if your provider runs them.</p></div>` : "";
+  body.innerHTML = `${ready}
     <div class="card"><h3>Certificate requirements</h3>
       ${(() => { const n = st.gates.filter(g => g.ok).length; return `<div class="lms-req"><div class="progress"><i style="width:${Math.round(100 * n / st.gates.length)}%"></i></div><span class="small"><b>${n} of ${st.gates.length}</b> requirements met${st.certificate ? "" : n === st.gates.length ? "" : " · your certificate is issued automatically the moment the last one is met"}</span></div>`; })()}
       <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "identity" ? ` · <a href="#/account">confirm your identity</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}${g.key === "reflection" ? ` · <a href="#/reflection/${D.esc(id)}">${g.ok ? "view or edit" : "write your journal"}</a>` : ""}${g.key === "final" && !g.ok ? ` · <a href="#/assessment/${D.esc(id)}">take the final assessment</a>` : ""}${g.key === "evaluation" && !g.ok ? ` · <a href="#/evaluation/${D.esc(id)}">complete the survey</a>` : ""}</li>`).join("")}</ul>
@@ -348,9 +397,18 @@ async function viewProgramme(id) {
       <div id="certArea">${st.certificate ? `<a class="btn btn-primary" href="#/certificate/${D.esc(st.certificate.id)}">View your certificate →</a>` : st.eligible ? `<button class="btn btn-primary" id="issueBtn">Get my certificate</button>` : `<p class="muted small">Complete the requirements above to unlock your certificate.</p>`}</div>
     </div>
     <div class="card" style="margin-top:1.5rem"><h3>${p.course === "ske" ? "Parts" : "Modules"}</h3>
-      <ul class="lms-list">${st.modules.map(m => `<li>${m.done ? "✅" : "⬜"} <a href="${link(m)}">${D.esc(m.id)}</a>${m.score != null ? ` <span class="muted small">knowledge check ${m.score}%</span>` : ""}</li>`).join("")}</ul>
+      <ul class="lms-list">${st.modules.map(m => `<li>${m.done ? "✅" : "⬜"} <a href="${link(m)}">${D.esc(m.id)}</a>${m.score != null ? ` <span class="muted small">knowledge check ${m.score}%</span>` : ""}${m.seconds ? ` <span class="muted small">· ${hm(m.seconds)} studied${m.attended ? " · attended" : ""}</span>` : ""}</li>`).join("")}</ul>
       ${p.course !== "ske" ? `<p class="muted small">Your stage is <b>${D.esc(st.stage)}</b>. A module is complete when the activities for your stage are ticked and you score 70%+ on its module assessment (knowledge check).</p>` : ""}
-    </div>`;
+    </div>${att}`;
+  const rf = D.$("#readyTrcn");
+  if (rf) rf.onsubmit = async e => {
+    e.preventDefault(); const b = rf.querySelector("button"); busy(b, true, "Checking…");
+    try { const r = await api("POST", "/me/trcn", { regNo: D.$("#rTrcn").value }); if (ME) ME.trcn = r.trcn;
+      if (r.trcn.found) { toast("✓ TRCN registration confirmed"); return viewProgramme(id); }
+      D.$("#readyMsg").innerHTML = notice("We could not find that number on the TRCN register. Check it against your TRCN certificate and try again.", "warn");
+    } catch (err) { fail(D.$("#readyMsg"), err); }
+    busy(b, false, "Check with TRCN");
+  };
   const ib = D.$("#issueBtn");
   if (ib) ib.onclick = async () => {
     busy(ib, true, "Issuing…");
@@ -496,11 +554,11 @@ function certificateHtml(c) {
   return `<div class="cert" id="cert">
     <div class="cert-inner">
       <div class="cert-top"><span>${D.esc(c.providerName)}</span><span>${c.providerId ? `MCPD Provider No. ${D.esc(c.providerId)}` : "MCPD provider accreditation number pending"}</span></div>
-      <p class="cert-kicker">Certificate of Completion</p>
-      <p class="cert-small">This is to certify that</p>
+      <p class="cert-kicker">${bi("certTitle")}</p>
+      <p class="cert-small">${bi("certifies")}</p>
       <h2 class="cert-name">${D.esc(c.learnerName)}</h2>
       <p class="cert-small">TRCN Registration No. <b>${D.esc(c.trcnRegNo || "—")}</b></p>
-      <p class="cert-small">has successfully completed the Mandatory Continuing Professional Development programme</p>
+      <p class="cert-small">${bi("completed")}</p>
       <h3 class="cert-prog">${D.esc(c.programmeTitle)}</h3>
       <p class="cert-small">${c.stage ? `at ${D.esc(c.stage)} stage · ` : ""}${D.esc(c.contactHours)} hours of training · ${credits}</p>
       <div class="cert-foot">
@@ -517,6 +575,7 @@ async function viewCertificate(id) {
   const c = r.certificate;
   D.app.innerHTML = page(`<a href="#/account">My account</a>`, "Your certificate", `
     ${c.revoked ? notice(`⚠️ This certificate is no longer valid: ${D.esc(c.revokeReason)}`, "bad") : ""}
+    ${langSwitch()}
     <div class="no-print lms-certbar">
       <button class="btn btn-primary" id="pdfBtn">⬇ Download PDF</button>
       <a class="btn" id="waBtn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`I have completed "${c.programmeTitle}" (TRCN MCPD). Verify my certificate: ${c.verifyUrl}`)}">Share on WhatsApp</a>
@@ -526,6 +585,7 @@ async function viewCertificate(id) {
     ${certificateHtml(c)}
     <p class="muted small no-print" style="margin-top:1rem">Employers and TRCN officials can scan the QR code or open the verification link to confirm this certificate is genuine.</p>`);
   D.$("#printBtn").onclick = () => window.print();
+  bindLangSwitch(() => viewCertificate(id));
   D.$("#copyBtn").onclick = async () => { try { await navigator.clipboard.writeText(c.verifyUrl); toast("✓ Link copied"); } catch { prompt("Copy this link:", c.verifyUrl); } };
   D.$("#pdfBtn").onclick = async () => {
     const b = D.$("#pdfBtn"); busy(b, true, "Preparing PDF…");
@@ -537,7 +597,7 @@ async function viewCertificate(id) {
 function loadScript(src) { return new Promise((res, rej) => { if (window.jspdf) return res(); const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); }); }
 async function certificatePdf(c) {
   const latin1 = s => /^[\x00-\xFF]*$/.test(String(s || ""));
-  if (![c.learnerName, c.programmeTitle, c.providerName].every(latin1)) { window.print(); return; } // names with letters outside the PDF font: use the browser's own PDF
+  if (uiLang() !== "en" || ![c.learnerName, c.programmeTitle, c.providerName].every(latin1)) { toast("Choose \"Save as PDF\" as the printer to keep the translated lines."); window.print(); return; } // names with letters outside the PDF font: use the browser's own PDF
   await loadScript("assets/vendor/jspdf.umd.min.js");
   const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const W = 297, H = 210, teal = [15, 118, 110], ink = [27, 42, 35], soft = [92, 111, 102];
@@ -660,6 +720,7 @@ async function adminLearner(el, id) {
       <p class="muted small">Confirm manually only after seeing official ID (for example a NIN slip or ID card) that matches the TRCN register name. Reset gives the teacher 3 new attempts and unlocks their name.</p></div>
     ${d.programmes.map(p => `<div class="card" style="margin-top:1rem"><h4>${D.esc(p.id)} · ${D.esc(p.title)}</h4>
       <ul class="lms-gates">${p.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}</li>`).join("")}</ul>
+      ${p.attendance ? `<p class="small">Attendance <b>${p.attendance.pct}%</b> (${p.attendance.attended} of ${p.attendance.total}) · ${Math.round(p.attendance.seconds / 360) / 10} h active study · ${p.attendance.activeDays} day(s)</p>` : ""}
       ${p.needsSignoff ? `<button class="btn" data-sign="${D.esc(p.id)}" data-on="${p.gates.find(g => g.key === "signoff")?.ok ? 1 : 0}">${p.gates.find(g => g.key === "signoff")?.ok ? "Remove sign-off" : "Sign off this learner"}</button>` : ""}
       ${p.certificate ? `<a class="btn" href="#/certificate/${D.esc(p.certificate.id)}">Certificate ${D.esc(p.certificate.id)}</a> <button class="btn" data-revoke="${D.esc(p.certificate.id)}">Revoke</button>` : ""}</div>`).join("")}`;
   const ia = el.querySelector("#idApprove"), ir = el.querySelector("#idReset");
@@ -721,8 +782,12 @@ async function adminSettings(el) {
     <label class="lms-label">Require a confirmed TRCN registration before a certificate<select name="require_trcn"><option value="true" ${s.require_trcn !== "false" ? "selected" : ""}>Yes</option><option value="false" ${s.require_trcn === "false" ? "selected" : ""}>No</option></select></label>
     <label class="lms-label">Require a one-time NIN/BVN identity check before a certificate<select name="require_identity"><option value="true" ${s.require_identity !== "false" ? "selected" : ""}>Yes (applies once Smile ID is connected)</option><option value="false" ${s.require_identity === "false" ? "selected" : ""}>No</option></select></label>
     <label class="lms-label">Issue certificates automatically<select name="auto_issue"><option value="true" ${s.auto_issue !== "false" ? "selected" : ""}>Yes: issue and email the moment every requirement is met</option><option value="false" ${s.auto_issue === "false" ? "selected" : ""}>No: learners press "Issue my certificate" themselves</option></select></label>
+    ${f("attendance_minutes", "Minutes of active study for a module to count as attended", "", "number")}
+    ${f("min_attendance", "Attendance needed for a certificate (%)", "0 shows attendance without making it a requirement. TRCN's guide for live sessions is 75–80%.", "number")}
+    <label class="lms-label">Reminder emails to learners who stop partway<select name="nudges"><option value="true" ${s.nudges !== "false" ? "selected" : ""}>Yes: after 5 days without study, at most one every 14 days, 4 in all</option><option value="false" ${s.nudges === "false" ? "selected" : ""}>No</option></select></label>
     <label class="lms-label">Daily admin summary email<select name="admin_digest"><option value="true" ${s.admin_digest !== "false" ? "selected" : ""}>Yes: one email each morning when something needs attention</option><option value="false" ${s.admin_digest === "false" ? "selected" : ""}>No</option></select></label>
-    <button class="btn btn-primary">Save settings</button> <button type="button" class="btn" id="digestBtn">Send the summary now</button> <span id="setMsg" class="small"></span></form>`;
+    <button class="btn btn-primary">Save settings</button> <button type="button" class="btn" id="digestBtn">Send the summary now</button> <button type="button" class="btn" id="nudgeBtn">Send due reminders now</button> <span id="setMsg" class="small"></span></form>`;
+  D.$("#nudgeBtn").onclick = async () => { try { const r = await api("POST", "/admin/nudges"); D.$("#setMsg").textContent = r.sent ? `✓ ${r.sent} reminder(s) sent` : "No learners are due a reminder today."; } catch (err) { D.$("#setMsg").textContent = err.message; } };
   D.$("#digestBtn").onclick = async () => { try { const r = await api("POST", "/admin/digest"); D.$("#setMsg").textContent = r.sent ? `✓ Summary sent to ${r.sent} admin(s)` : "Nothing needs attention, so no email was sent."; } catch (err) { D.$("#setMsg").textContent = err.message; } };
   D.$("#setForm").onsubmit = async e => {
     e.preventDefault();
@@ -743,9 +808,24 @@ export const lms = {
     if (!enabled()) return;
     window.addEventListener("trcn:store", schedulePush);
     window.addEventListener("trcn:ske", schedulePush);
+    window.addEventListener("online", () => { if (tok()) pushNow().then(() => setSyncNote("✓ Back online. Your progress is saved to your account.")).catch(() => {}); });
     if (tok()) {
-      try { ME = await api("GET", "/me"); paintAccountBtn(); await pullAndMerge(); } catch {}
+      try {
+        ME = await api("GET", "/me"); paintAccountBtn();
+        const st = document.getElementById("studyTime"); // a module opened before the account loaded
+        if (st && !document.querySelector(".lms-banner")) st.insertAdjacentHTML("afterend", lms.readinessBanner());
+        await pullAndMerge();
+      } catch {}
     }
+  },
+  // Short prompt shown at the top of a module when set-up steps are missing (signed-in learners only).
+  readinessBanner() {
+    if (!enabled() || !tok() || !ME) return "";
+    const miss = [];
+    if (!(ME.user?.name && ME.user.name.trim().split(/\s+/).length >= 2)) miss.push("your full name");
+    if (!ME.trcn?.found) miss.push("your TRCN number");
+    if (ME.identity?.live && !["VERIFIED", "APPROVED"].includes(ME.identity.check?.status)) miss.push("a one-time identity check");
+    return miss.length ? `<div class="notice warn lms-banner">Before you go further: add ${miss.join(", ").replace(/, ([^,]*)$/, " and $1")} on <a href="#/account">your account page</a>, so your certificate is not held up when you finish.</div>` : "";
   },
   // Returns true if the route was handled here.
   route(a, b) {
