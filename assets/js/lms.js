@@ -159,7 +159,7 @@ async function viewAccount() {
       <div class="card">
         <h3>Your details</h3>
         <form id="profileForm" class="lms-form">
-          <label class="lms-label">Full name (as it should appear on certificates)<input id="pName" value="${D.esc(u.name)}" required maxlength="120"></label>
+          <label class="lms-label">Full name (as it should appear on certificates)<input id="pName" value="${D.esc(u.name)}" required maxlength="120" ${["VERIFIED", "APPROVED"].includes(ME.identity?.check?.status) ? "readonly title=\"Locked after your identity was confirmed\"" : ""}></label>
           <label class="lms-label">State<select id="pState"><option value="">Choose…</option>${STATES.map(s => `<option ${s === u.state ? "selected" : ""}>${s}</option>`).join("")}</select></label>
           <label class="lms-label">I teach in<select id="pLevel"><option value="">Choose…</option>${["Primary", "Secondary", "Tertiary"].map(l => `<option ${l === u.level ? "selected" : ""}>${l}</option>`).join("")}</select><span class="muted small">TRCN's minimum credits differ slightly for tertiary teachers.</span></label>
           <label class="lms-label">School<input id="pSchool" value="${D.esc(u.school)}" maxlength="160"></label>
@@ -177,6 +177,17 @@ async function viewAccount() {
           <button class="btn" id="trcnBtn">Check with TRCN</button>
         </form>
       </div>
+    </div>
+    <div class="card" style="margin-top:1.5rem" id="identity"><h3>Confirm your identity (once)</h3>
+      <div id="idState">${identityBlock(ME.identity)}</div>
+      ${ME.identity?.live && !["VERIFIED", "APPROVED", "NEEDS_REVIEW"].includes(ME.identity.check?.status) && (ME.identity.check?.attempts || 0) < 3 ? `
+      <form id="idForm" class="lms-form">
+        <p class="small">To make sure certificates and TRCN credits go to the right teacher, we check your identity once against the national records, using your NIN or your BVN. Use the same name on your profile as on your NIN/BVN.</p>
+        <label class="lms-label">Check with<select id="idType"><option value="NIN">NIN (National Identification Number)</option><option value="BVN">BVN (Bank Verification Number)</option></select></label>
+        <label class="lms-label">11-digit number<input id="idNumber" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" autocomplete="off" required></label>
+        <label class="small"><input type="checkbox" id="idConsent" required> I agree that my NIN/BVN and name are sent once to Smile ID, a licensed identity-verification provider, to confirm my identity. This course does not store my NIN or BVN; it keeps only the result.</label><br><br>
+        <button class="btn btn-primary" id="idBtn">Confirm my identity</button></form>` : ""}
+      ${ME.identity?.live && ME.identity.check?.status === "FAILED" && ME.identity.check.attempts >= 3 ? `<p class="small">You have used all 3 attempts. Please contact the course provider, who can confirm your identity another way.</p>` : ""}
     </div>
     <div class="card" style="margin-top:1.5rem"><h3>My certificates</h3><div id="myCerts"><p class="muted">Loading…</p></div>
       <p><a class="btn btn-primary" href="#/mcpd">My MCPD credits (3-year record) →</a> <a class="btn" href="#/programmes">Programmes →</a></p></div>
@@ -201,6 +212,15 @@ async function viewAccount() {
     catch (err) { D.$("#trcnState").innerHTML = notice(`⚠️ ${D.esc(err.message)}`, "bad"); }
     busy(D.$("#trcnBtn"), false, "Check with TRCN");
   };
+  const idf = D.$("#idForm");
+  if (idf) idf.onsubmit = async e => {
+    e.preventDefault(); busy(D.$("#idBtn"), true, "Checking…");
+    try {
+      const r = await api("POST", "/me/identity", { idType: D.$("#idType").value, idNumber: D.$("#idNumber").value, consent: D.$("#idConsent").checked });
+      D.$("#idNumber").value = "";
+      ME.identity = r; viewAccount();
+    } catch (err) { D.$("#idState").innerHTML = identityBlock(ME.identity) + notice(`⚠️ ${D.esc(err.message)}`, "bad"); busy(D.$("#idBtn"), false, "Confirm my identity"); }
+  };
   D.$("#syncBtn").onclick = async () => { setSyncNote("Syncing…"); try { await pullAndMerge(); } catch (e) { setSyncNote(e.message); } };
   D.$("#logoutBtn").onclick = async () => { await api("POST", "/auth/logout").catch(() => {}); setTok(""); ME = null; paintAccountBtn(); location.hash = "#/"; };
   D.$("#deleteBtn").onclick = async () => {
@@ -213,6 +233,15 @@ async function viewAccount() {
     const live = certificates.filter(c => !c.revoked);
     D.$("#myCerts").innerHTML = live.length ? `<ul class="lms-list">${live.map(c => `<li><a href="#/certificate/${D.esc(c.certificateId)}">🎓 ${D.esc(c.programmeTitle)}</a> <span class="muted small">${D.esc(fmtDate(c.issuedAt))} · ${c.credits != null ? `${c.credits} TRCN credits` : `${c.calculatedCredits ?? Math.floor(c.contactHours)} credit units, pending TRCN approval`}</span></li>`).join("")}</ul>` : `<p class="muted">No certificates yet. Complete a programme to earn one.</p>`;
   } catch (e) { fail(D.$("#myCerts"), e); }
+}
+function identityBlock(idn) {
+  if (!idn?.live) return `<p class="muted small">Identity checks are not switched on yet.</p>`;
+  const c = idn.check;
+  if (!c) return `<p>Not done yet. You only need to do this once, before your first certificate.</p>`;
+  if (c.status === "VERIFIED") return `<p>✅ Identity confirmed with your ${D.esc(c.id_type)}${c.resolved_name ? ` (${D.esc(c.resolved_name)})` : ""} on ${D.esc(fmtDate(c.checked_at))}.</p>`;
+  if (c.status === "APPROVED") return `<p>✅ Identity confirmed by the course provider on ${D.esc(fmtDate(c.checked_at))}.</p>`;
+  if (c.status === "NEEDS_REVIEW") return `<p>⏳ Your ${D.esc(c.id_type)} was confirmed, but the name on it is different from the name on the TRCN register. The course provider will review this. You do not need to do anything else.</p>`;
+  return `<p>❌ The last check did not match: ${D.esc(c.note || "")} (${c.attempts} of 3 attempts used).</p>`;
 }
 function namesMatch(a, b) {
   const w = s => new Set(s.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(x => x.length > 1));
@@ -281,7 +310,7 @@ async function viewProgramme(id) {
   const link = m => p.course === "ske" ? `#/ske/${m.id}` : `#/module/${m.id}`;
   body.innerHTML = `
     <div class="card"><h3>Certificate requirements</h3>
-      <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}${g.key === "reflection" ? ` · <a href="#/reflection/${D.esc(id)}">${g.ok ? "view or edit" : "write your journal"}</a>` : ""}${g.key === "final" && !g.ok ? ` · <a href="#/assessment/${D.esc(id)}">take the final assessment</a>` : ""}${g.key === "evaluation" && !g.ok ? ` · <a href="#/evaluation/${D.esc(id)}">complete the survey</a>` : ""}</li>`).join("")}</ul>
+      <ul class="lms-gates">${st.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}${!g.ok && g.key === "profile" ? ` · <a href="#/account">add your name</a>` : ""}${!g.ok && g.key === "trcn" ? ` · <a href="#/account">check your TRCN number</a>` : ""}${!g.ok && g.key === "identity" ? ` · <a href="#/account">confirm your identity</a>` : ""}${!g.ok && g.key === "signoff" ? ` · your tutor signs this off after reviewing your evidence` : ""}${g.key === "reflection" ? ` · <a href="#/reflection/${D.esc(id)}">${g.ok ? "view or edit" : "write your journal"}</a>` : ""}${g.key === "final" && !g.ok ? ` · <a href="#/assessment/${D.esc(id)}">take the final assessment</a>` : ""}${g.key === "evaluation" && !g.ok ? ` · <a href="#/evaluation/${D.esc(id)}">complete the survey</a>` : ""}</li>`).join("")}</ul>
       <p class="muted small">These are TRCN's 2026 rules for earning PCU credit points on an accredited provider course: module assessments at 70%+, a course reflection journal, a final assessment at 70%+ and a course evaluation survey.</p>
       <div id="certArea">${st.certificate ? `<a class="btn btn-primary" href="#/certificate/${D.esc(st.certificate.id)}">View your certificate →</a>` : st.eligible ? `<button class="btn btn-primary" id="issueBtn">Get my certificate</button>` : `<p class="muted small">Complete the requirements above to unlock your certificate.</p>`}</div>
     </div>
@@ -506,7 +535,7 @@ async function adminOverview(el) {
     <div><b>${o.learners}</b><span>learners</span></div><div><b>${o.trcnConfirmed}</b><span>TRCN numbers confirmed</span></div>
     <div><b>${o.certificates}</b><span>valid certificates</span></div><div><b>${o.notExported}</b><span>not yet exported to TRCN</span></div>
     <div><b>${o.activeLast30}</b><span>active in the last 30 days</span></div></div>
-    <div class="card"><p>Sign-in emails: <b>${D.esc(o.email)}</b></p><p>Direct submission to TRCN: <b>${D.esc(o.trcnSubmit)}</b></p></div>`;
+    <div class="card"><p>Sign-in emails: <b>${D.esc(o.email)}</b></p><p>Identity checks (NIN/BVN): <b>${D.esc(o.identity)}</b>${o.identityReview ? ` · <b>${o.identityReview}</b> waiting for your review (see Learners)` : ""}</p><p>Direct submission to TRCN: <b>${D.esc(o.trcnSubmit)}</b></p></div>`;
 }
 async function adminProgrammes(el) {
   const list = (await api("GET", "/programmes")).programmes;
@@ -537,20 +566,26 @@ async function adminProgrammes(el) {
 async function adminLearners(el, q = "") {
   const { learners } = await api("GET", `/admin/learners?q=${encodeURIComponent(q)}`);
   el.innerHTML = `<form id="lq" class="lms-inline"><input id="lqv" value="${D.esc(q)}" placeholder="Search name, email or TRCN number"><button class="btn">Search</button></form>
-    <div class="lms-scroll"><table class="t lms-table"><thead><tr><th>Name</th><th>Email</th><th>State</th><th>TRCN number</th><th>Licence</th><th>Certificates</th><th>Last sign-in</th></tr></thead><tbody>
+    <div class="lms-scroll"><table class="t lms-table"><thead><tr><th>Name</th><th>Email</th><th>State</th><th>TRCN number</th><th>Licence</th><th>Identity</th><th>Certificates</th><th>Last sign-in</th></tr></thead><tbody>
     ${learners.map(l => `<tr><td><a href="#/admin/learner-${D.esc(l.id)}">${D.esc(l.name || "(no name)")}</a></td><td>${D.esc(l.email)}</td><td>${D.esc(l.state || "")}</td>
-      <td>${l.reg_no ? `${l.found ? "✅" : "❌"} ${D.esc(l.reg_no)}` : "—"}</td><td>${D.esc(l.licence_status || "")}</td><td>${l.certs}</td><td class="small">${D.esc(fmtDate(l.last_login))}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No learners found.</td></tr>`}
+      <td>${l.reg_no ? `${l.found ? "✅" : "❌"} ${D.esc(l.reg_no)}` : "—"}</td><td>${D.esc(l.licence_status || "")}</td><td>${{ VERIFIED: "✅", APPROVED: "✅ manual", NEEDS_REVIEW: "⏳ review", FAILED: "❌" }[l.identity] || "—"}</td><td>${l.certs}</td><td class="small">${D.esc(fmtDate(l.last_login))}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">No learners found.</td></tr>`}
     </tbody></table></div>`;
   D.$("#lq").onsubmit = e => { e.preventDefault(); adminLearners(el, D.$("#lqv").value); };
 }
 async function adminLearner(el, id) {
   const d = await api("GET", `/admin/learners/${id}`);
   el.innerHTML = `<p><a href="#/admin/learners">← All learners</a></p>
-    <div class="card"><h3>${D.esc(d.user.name || d.user.email)}</h3><p class="small">${D.esc(d.user.email)} · ${D.esc(d.user.state)} · ${D.esc(d.user.school)}</p>${trcnBlock(d.trcn)}</div>
+    <div class="card"><h3>${D.esc(d.user.name || d.user.email)}</h3><p class="small">${D.esc(d.user.email)} · ${D.esc(d.user.state)} · ${D.esc(d.user.school)}</p>${trcnBlock(d.trcn)}
+      <h4>Identity</h4>${identityBlock(d.identity)}
+      ${d.identity?.live && !["VERIFIED", "APPROVED"].includes(d.identity.check?.status) ? `<button class="btn" id="idApprove">Confirm identity manually</button> ` : ""}${d.identity?.check ? `<button class="btn" id="idReset">Reset identity check</button>` : ""}
+      <p class="muted small">Confirm manually only after seeing official ID (for example a NIN slip or ID card) that matches the TRCN register name. Reset gives the teacher 3 new attempts and unlocks their name.</p></div>
     ${d.programmes.map(p => `<div class="card" style="margin-top:1rem"><h4>${D.esc(p.id)} · ${D.esc(p.title)}</h4>
       <ul class="lms-gates">${p.gates.map(g => `<li class="${g.ok ? "ok" : ""}">${g.ok ? "✅" : "⬜"} ${D.esc(g.label)}</li>`).join("")}</ul>
       ${p.needsSignoff ? `<button class="btn" data-sign="${D.esc(p.id)}" data-on="${p.gates.find(g => g.key === "signoff")?.ok ? 1 : 0}">${p.gates.find(g => g.key === "signoff")?.ok ? "Remove sign-off" : "Sign off this learner"}</button>` : ""}
       ${p.certificate ? `<a class="btn" href="#/certificate/${D.esc(p.certificate.id)}">Certificate ${D.esc(p.certificate.id)}</a> <button class="btn" data-revoke="${D.esc(p.certificate.id)}">Revoke</button>` : ""}</div>`).join("")}`;
+  const ia = el.querySelector("#idApprove"), ir = el.querySelector("#idReset");
+  if (ia) ia.onclick = async () => { const note = prompt("How did you confirm this teacher's identity? (e.g. 'Saw NIN slip, name matches TRCN register')"); if (!note) return; await api("POST", "/admin/identity", { userId: id, note }); adminLearner(el, id); };
+  if (ir) ir.onclick = async () => { if (!confirm("Reset this teacher's identity check?")) return; await api("POST", "/admin/identity", { userId: id, action: "reset" }); adminLearner(el, id); };
   el.querySelectorAll("[data-sign]").forEach(b => b.onclick = async () => {
     const remove = b.dataset.on === "1";
     const note = remove ? "" : prompt("Sign-off note (e.g. evidence reviewed, checkpoints passed):", "Evidence reviewed and checkpoints passed");
@@ -605,6 +640,7 @@ async function adminSettings(el) {
     ${f("credit_rate", "Credit units per hour of training", "TRCN's formula is 1 credit unit per hour of qualitative training. Leave this at 1 unless TRCN tells you otherwise.", "number")}
     ${["SHORT_TERM", "MEDIUM_TERM", "LONG_TERM", "STAKEHOLDER"].map(c => f(`cap_${c}`, `Estimate cap for ${CATS[c]} (credits)`, "", "number")).join("")}
     <label class="lms-label">Require a confirmed TRCN registration before a certificate<select name="require_trcn"><option value="true" ${s.require_trcn !== "false" ? "selected" : ""}>Yes</option><option value="false" ${s.require_trcn === "false" ? "selected" : ""}>No</option></select></label>
+    <label class="lms-label">Require a one-time NIN/BVN identity check before a certificate<select name="require_identity"><option value="true" ${s.require_identity !== "false" ? "selected" : ""}>Yes (applies once Smile ID is connected)</option><option value="false" ${s.require_identity === "false" ? "selected" : ""}>No</option></select></label>
     <button class="btn btn-primary">Save settings</button> <span id="setMsg" class="small"></span></form>`;
   D.$("#setForm").onsubmit = async e => {
     e.preventDefault();
