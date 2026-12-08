@@ -800,10 +800,20 @@ async function adminMedia(el) {
     </form>
     <div id="narrOut"></div>
   </div>
-  <div class="card lms-form" style="margin-top:1.5rem"><h3>3. Your narrations and HeyGen videos</h3>
-    ${health.heygen ? "" : notice("To turn a narration into a video with your HeyGen avatar, add your HeyGen API key to the Worker as the secret <code>HEYGEN_API_KEY</code>. You can still download each narration and upload it in HeyGen by hand.", "warn")}
+  <div class="card lms-form" style="margin-top:1.5rem"><h3>3. Turn a narration into videos</h3>
+    ${health.heygen ? "" : notice("To turn a narration into a video with your HeyGen avatar, add your HeyGen API key to the Worker as the secret <code>HEYGEN_API_KEY</code>, then reload this page. You can still download each narration and upload it in HeyGen by hand.", "warn")}
     <label class="lms-label">HeyGen avatar ID<input id="avatarId" value="${D.esc(s.heygen_avatar_id || "")}" placeholder="from HeyGen: Avatars, open your avatar, copy its ID"></label>
-    <label class="lms-label">Video shape<select id="aspect"><option value="auto">Same as the avatar</option><option value="9:16">Portrait 9:16 (WhatsApp status, TikTok, Reels)</option><option value="16:9">Landscape 16:9 (YouTube, website)</option><option value="1:1">Square 1:1</option></select></label>
+    <p class="small"><b>Shapes</b> (one video is made for each)</p>
+    <label class="small lms-check"><input type="checkbox" class="shape" value="16:9" checked> Landscape 16:9 (YouTube, Facebook, website)</label>
+    <label class="small lms-check"><input type="checkbox" class="shape" value="9:16" checked> Portrait 9:16 (WhatsApp Status, TikTok, Reels, Shorts)</label>
+    <p class="small" style="margin-top:.8rem"><b>Style</b></p>
+    <label class="small lms-check"><input type="radio" name="vkind" value="visuals" checked> <b>Advert with visuals</b>: HeyGen's Video Agent cuts between you and matching scenes, moving text and music. Your recorded voice is kept as the narration.</label>
+    <label class="small lms-check"><input type="radio" name="vkind" value="presenter"> <b>Presenter only</b>: your avatar speaking the narration, lip-synced exactly. Cheaper and faster.</label>
+    <div id="briefBox" style="margin-top:.8rem">
+      <label class="lms-label">Scene directions for HeyGen <span class="muted small">(what to show, scene by scene, and the exact on-screen text)</span>
+        <textarea id="brief" rows="9" maxlength="5000" placeholder="Pick a ready-made brief below, or write your own."></textarea></label>
+      <p class="small">Ready-made briefs: ${Object.keys(BRIEFS).map(k => `<button type="button" class="btn btn-sm" data-brief="${D.esc(k)}">${D.esc(k)}</button>`).join(" ")}</p>
+    </div>
     <div id="mediaList">${mediaRows(list.items, health.heygen)}</div>
   </div>`;
   D.$("#cloneForm").onsubmit = async e => {
@@ -822,41 +832,69 @@ async function adminMedia(el) {
     try {
       const r = await api("POST", "/admin/narrate", { title: f.get("title"), voice: f.get("voice"), text: f.get("text") });
       D.$("#narrOut").innerHTML = `<p class="small">✓ About ${r.seconds} seconds. <a href="${D.esc(r.url)}" target="_blank" rel="noopener" download>Download MP3</a></p><audio controls src="${D.esc(r.url)}" style="width:100%"></audio>`;
-      const l = await api("GET", "/admin/media"); D.$("#mediaList").innerHTML = mediaRows(l.items, health.heygen); bindMedia();
+      await refresh();
     } catch (err) { D.$("#narrMsg").textContent = err.message; }
     busy(b, false, "Make the audio");
   };
+  const kind = () => el.querySelector("input[name=vkind]:checked")?.value || "visuals";
+  const syncKind = () => { D.$("#briefBox").style.display = kind() === "visuals" ? "" : "none"; };
+  el.querySelectorAll("input[name=vkind]").forEach(r => r.onchange = syncKind); syncKind();
+  el.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => { D.$("#brief").value = BRIEFS[b.dataset.brief]; });
+  async function refresh() { const l = await api("GET", "/admin/media"); D.$("#mediaList").innerHTML = mediaRows(l.items, health.heygen); bindMedia(); }
   function bindMedia() {
     el.querySelectorAll("[data-video]").forEach(b => b.onclick = async () => {
-      const row = b.closest("tr"), out = row.querySelector(".vstat"); busy(b, true, "Sending…");
-      try { const r = await api("POST", "/admin/heygen", { mediaId: b.dataset.video, avatarId: D.$("#avatarId").value.trim(), aspect: D.$("#aspect").value }); out.textContent = "Rendering in HeyGen…"; poll(r.videoId, out); }
+      const row = b.closest("tr"), out = row.querySelector(".vmsg");
+      const shapes = [...el.querySelectorAll(".shape:checked")].map(x => x.value), k = kind(), brief = D.$("#brief").value.trim();
+      if (!shapes.length) { out.textContent = "Tick landscape, portrait or both."; return; }
+      if (k === "visuals" && !brief && !confirm("No scene directions yet. HeyGen will choose the visuals itself. Continue?")) return;
+      busy(b, true, "Sending…");
+      try { await api("POST", "/admin/heygen", { mediaId: b.dataset.video, avatarId: D.$("#avatarId").value.trim(), kind: k, shapes, brief }); await refresh(); return; }
       catch (err) { out.textContent = err.message; }
-      busy(b, false, "Make video");
+      busy(b, false, "Make videos");
     });
     el.querySelectorAll("[data-poll]").forEach(x => poll(x.dataset.poll, x));
   }
   async function poll(id, out) {
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 120; i++) {
+      if (!document.body.contains(out)) return;
       try {
         const r = await api("GET", `/admin/heygen/${encodeURIComponent(id)}`);
-        if (r.videoUrl) { out.innerHTML = `✅ <a href="${D.esc(r.videoUrl)}" target="_blank" rel="noopener">Open the video</a> (HeyGen's link expires after a while, so download it)`; return; }
-        if (/fail|error/i.test(r.status)) { out.textContent = `HeyGen: ${r.error || r.status}`; return; }
-        out.textContent = `Rendering in HeyGen… (${r.status})`;
+        if (r.videoUrl) { out.innerHTML = `✅ <a href="${D.esc(r.videoUrl)}" target="_blank" rel="noopener" download>Download</a>${r.captions ? ` · <a href="${D.esc(r.captions)}" target="_blank" rel="noopener">captions</a>` : ""} <span class="muted">(link expires, so download it)</span>`; return; }
+        if (/fail|error/i.test(r.status)) { out.textContent = `❌ ${r.error || "HeyGen could not make this one."}`; return; }
+        out.textContent = `⏳ ${r.status}…`;
       } catch (err) { out.textContent = err.message; return; }
-      await new Promise(res => setTimeout(res, 15000));
-      if (!document.body.contains(out)) return;
+      await new Promise(res => setTimeout(res, 20000));
     }
+    out.textContent = "Still rendering. Reload this page later to check.";
   }
   bindMedia();
 }
+// Ready-made scene directions for the two Hausa adverts (on-screen text copied from the approved scripts).
+const BRIEFS = {
+  "TRCN CPD advert": `1. Hook (0–7 s): presenter to camera, then a quick montage of Nigerian teachers in busy classrooms and a calendar page flipping. On-screen text: "130 MCPD credits every 3 years"
+2. Problem (7–12 s): a tired teacher at a bus park at dawn, a long road, a wallet with little cash. On-screen text: "No time? No money for travel?"
+3. Solution (12–20 s): the same teacher smiling at home in the evening, learning on a phone; close-up of the course on screen. On-screen text: "TRCN CPD · online, on your phone"
+4. Courses (20–29 s): fast cuts — a head teacher leading staff, a maths lesson on a chalkboard, a child reading, a teacher on a laptop. On-screen text: "Teaching · Leadership · Maths · Literacy · Digital"
+5. Your language (29–38 s): teachers in Kano, Ibadan and Enugu each watching a classroom scene on their phone; a weak-signal icon that still loads. On-screen text: "Learn in Hausa, Yorùbá, Igbo or English"
+6. Credits (38–47 s): a progress bar filling, then a certificate with a QR code being scanned by a phone. On-screen text: "Credits calculated by TRCN's formula · QR-verified certificate"
+7. Call to action (47–60 s): presenter to camera, then end card on a clean green background. On-screen text: "trcncpd.com · free demo: trcn.bsoedu.org" and, smaller underneath: "Powered by the Global Nigeria Student Ambassador, Dr. John Aikeremiokha, on behalf of the British School of Outdoor Education"`,
+  "North Must Grow advert": `1. Hook (0–6 s): presenter to camera, then sunrise over a Northern Nigerian city, young men and women walking to work. On-screen text: "AREWA, THIS IS FOR YOU"
+2. Your language (6–16 s): a young apprentice nodding as an instructor explains in Hausa; a government skills centre sign, then a smaller class going further. On-screen text: "British School of Outdoor Education · Learn in Hausa"
+3. How we teach (16–24 s): a phone showing a 3D animation of wiring, plumbing and a generator, then hands doing the same job for real. On-screen text: "See it before you do it"
+4. The app (24–33 s): an artisan at a job checking step-by-step guidance on the phone, then a map pin to a nearby spare-parts shop in a market. On-screen text: "Your app: guidance + local parts suppliers"
+5. The marketplace (33–41 s): a landlord and a tenant tapping "book" on a phone; the artisan arriving at the house and shaking hands. On-screen text: "We connect you to customers"
+6. The promise (41–49 s): four quick shots, one per word — learning, working, trading in a market, counting earnings proudly. On-screen text: "Learn · Work · Trade · Earn, in Hausa"
+7. Call to action (49–60 s): presenter to camera, then end card with a large WhatsApp icon. On-screen text: "THE NORTH MUST GROW · WhatsApp 0807 493 2438" and, smaller underneath: "Powered by the Global Nigeria Student Ambassador, Dr. John Aikeremiokha, on behalf of the British School of Outdoor Education"`
+};
 function mediaRows(items, heygen) {
-  if (!items?.length) return `<p class="muted small">No narrations yet.</p>`;
-  const base = API();
-  return `<table class="lms-table"><thead><tr><th>Narration</th><th>Voice</th><th>Audio</th><th>Video</th></tr></thead><tbody>${items.map(m => `<tr>
-    <td>${D.esc(m.title || "Narration")}<br><span class="muted small">${new Date(m.created_at).toLocaleString("en-GB")} · ${m.chars} characters</span></td>
-    <td class="small">${D.esc((NARRATORS.find(n => n[0] === m.voice) || [0, m.voice])[1])}</td>
+  if (!items?.length) return `<p class="muted small">No narrations yet. Make one in step 2 and it will appear here.</p>`;
+  const base = API(), K = { visuals: "Advert with visuals", presenter: "Presenter only" }, S = { "16:9": "Landscape", "9:16": "Portrait", "1:1": "Square" };
+  return `<table class="lms-table"><thead><tr><th>Narration</th><th>Audio</th><th>Videos</th></tr></thead><tbody>${items.map(m => `<tr>
+    <td>${D.esc(m.title || "Narration")}<br><span class="muted small">${D.esc((NARRATORS.find(n => n[0] === m.voice) || [0, m.voice])[1])} · ${new Date(m.created_at).toLocaleString("en-GB")}</span></td>
     <td><a class="small" href="${base}/media/${m.id}.mp3" target="_blank" rel="noopener" download>Download MP3</a></td>
-    <td>${heygen ? `<button class="btn btn-sm" data-video="${m.id}">Make video</button> ` : ""}<span class="vstat small" ${m.video_id ? `data-poll="${D.esc(m.video_id)}"` : ""}></span></td></tr>`).join("")}</tbody></table>`;
+    <td>${heygen ? `<button class="btn btn-sm btn-primary" data-video="${m.id}">Make videos</button>` : `<span class="muted small">Add the HeyGen key first</span>`} <span class="vmsg small"></span>
+      ${(m.videos || []).map(v => `<div class="small" style="margin-top:.35rem">${S[v.shape] || v.shape} · ${K[v.kind] || v.kind}: <span class="vstat" data-poll="${v.id}">checking…</span></div>`).join("")}
+      ${!(m.videos || []).length && m.video_id ? `<div class="small" style="margin-top:.35rem">Earlier video: <span class="vstat" data-poll="${D.esc(m.video_id)}">checking…</span></div>` : ""}</td></tr>`).join("")}</tbody></table>`;
 }
 async function adminSettings(el) {
   const { settings: s } = await api("GET", "/admin/settings");
