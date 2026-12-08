@@ -1019,6 +1019,8 @@ async function boot() {
   lms.init({ app, esc, $, $$, setNav, bg: { setMode: m => bg.setMode(m) } }).then(() => { if (/^#\/(programmes?|account|certificate)/.test(location.hash)) route(); });
   $("#stageSelect").onchange = e => { store.setStage(e.target.value); route(); };
   tts.setNaturalEndpoint(CFG.aiEndpoint, CFG.naturalVoices);
+  // Where the provider has chosen to narrate with their own cloned voice, use it for those languages.
+  if (CFG.aiEndpoint) fetch(CFG.aiEndpoint.replace(/\/$/, "") + "/health").then(r => r.json()).then(h => (h.voices?.clone || []).forEach(l => tts.useVoice(l, `clone-${l}`))).catch(() => {});
   $("#learnSelect").value = store.learn(); document.documentElement.lang = store.learn();
   $("#learnSelect").onchange = e => setLearn(e.target.value);
   $("#menuBtn").onclick = () => $("#mainnav").classList.toggle("open");

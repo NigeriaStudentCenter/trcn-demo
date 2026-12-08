@@ -95,6 +95,7 @@ export const NATURAL = "__natural";
 // Hausa, Yoruba and Igbo use the Nigerian voices set in config.js (naturalVoices), e.g. { ha: "spitch-amina" }.
 let base = "", nat = { en: "ezinne" }, down = {}, audio = null;
 export function setNaturalEndpoint(u, map) { base = (u || "").replace(/\/$/, ""); nat = { en: "ezinne", ...(map || {}) }; }
+export function useVoice(lang, key) { if (key) nat[lang] = key; }
 export function naturalOn(lang = "en") {
   const v = nat[lang];
   return !!base && !!v && !down[v] && (lang !== "en" || !chosenName() || chosenName() === NATURAL);

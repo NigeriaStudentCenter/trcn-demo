@@ -655,7 +655,7 @@ async function viewAdmin(tab = "overview") {
   if (!tok()) return viewSignIn("#/admin");
   if (!ME) try { ME = await api("GET", "/me"); } catch { return viewSignIn("#/admin"); }
   if (!ME.user.isAdmin) return D.app.innerHTML = page("", "Provider admin", notice("This area is for the course provider's administrators."));
-  const tabs = { overview: "Overview", programmes: "Programmes & credits", learners: "Learners", evaluations: "Evaluations", export: "TRCN export", settings: "Settings" };
+  const tabs = { overview: "Overview", programmes: "Programmes & credits", learners: "Learners", evaluations: "Evaluations", export: "TRCN export", media: "Voice & video", settings: "Settings" };
   D.app.innerHTML = page("", "Provider admin", `<nav class="lms-tabs">${Object.entries(tabs).map(([k, v]) => `<a href="#/admin/${k}" class="${k === tab ? "on" : ""}">${v}</a>`).join("")}</nav><div id="adm"><p class="muted">Loading…</p></div>`);
   const el = D.$("#adm");
   try {
@@ -665,6 +665,7 @@ async function viewAdmin(tab = "overview") {
     if (tab === "export") return adminExport(el);
     if (tab === "evaluations") return adminEvals(el);
     if (tab === "settings") return adminSettings(el);
+    if (tab === "media") return adminMedia(el);
     if (tab.startsWith("learner-")) return adminLearner(el, tab.slice(8));
   } catch (e) { fail(el, e); }
 }
@@ -769,6 +770,93 @@ async function adminExport(el) {
     } catch (err) { fail(D.$("#exMsg"), err); }
   };
   D.$("#subBtn").onclick = async () => { try { const r = await api("POST", "/admin/trcn-submit"); D.$("#subMsg").innerHTML = notice(`Sent ${r.results.length}.`, "good"); } catch (e) { fail(D.$("#subMsg"), e); } };
+}
+// ---------- Voice & video: clone the provider's voice, make narrations, send them to a HeyGen avatar ----------
+const NARRATORS = [["clone-en", "Your voice · English"], ["clone-ha", "Your voice · Hausa"], ["clone-yo", "Your voice · Yorùbá"], ["clone-ig", "Your voice · Igbo"],
+  ["spitch-amina", "Amina · Hausa (Spitch)"], ["spitch-zainab", "Zainab · Hausa (Spitch)"], ["spitch-sade", "Sade · Yorùbá (Spitch)"], ["spitch-funmi", "Funmi · Yorùbá (Spitch)"],
+  ["spitch-ngozi", "Ngozi · Igbo (Spitch)"], ["spitch-amara", "Amara · Igbo (Spitch)"], ["ezinne", "Ezinne · English (Azure)"]];
+async function adminMedia(el) {
+  const [{ settings: s }, health, list] = await Promise.all([api("GET", "/admin/settings"), fetch(API() + "/health").then(r => r.json()).catch(() => ({})), api("GET", "/admin/media").catch(() => ({ items: [] }))]);
+  const cloned = !!s.clone_voice_id, use = new Set(String(s.clone_use || "").split(",").filter(Boolean));
+  const L = { en: "English", ha: "Hausa", yo: "Yorùbá", ig: "Igbo" };
+  el.innerHTML = `
+  <div class="card lms-form"><h3>1. Your voice</h3>
+    <p class="small">${cloned ? "✅ Your voice is set up. Upload a new recording below to replace it." : "Record 20–30 seconds of yourself speaking clearly in a quiet room, in the language you will use most. Save it as WAV or MP3 (under 10 MB)."}</p>
+    <form id="cloneForm">
+      <label class="lms-label">Recording<input type="file" name="audio" accept="audio/*" required></label>
+      <label class="lms-label">Exactly what you say in the recording<textarea name="transcript" rows="3" required maxlength="2000"></textarea></label>
+      <label class="lms-label">Language of the recording<select name="language"><option value="en">English</option><option value="ha">Hausa</option><option value="yo">Yorùbá</option><option value="ig">Igbo</option></select></label>
+      <label class="small lms-check"><input type="checkbox" name="consent" value="true" required> This is my own voice, and I agree to it being cloned for this course and its marketing.</label>
+      <button class="btn btn-primary">${cloned ? "Replace my voice" : "Create my voice"}</button> <span id="cloneMsg" class="small"></span>
+    </form>
+    ${cloned ? `<form id="useForm" style="margin-top:1rem"><p class="small"><b>Use my voice in the course simulations for:</b></p>${Object.entries(L).map(([k, v]) => `<label class="small lms-check"><input type="checkbox" value="${k}" ${use.has(k) ? "checked" : ""}> ${v}</label>`).join("")}<button class="btn btn-sm">Save</button> <span id="useMsg" class="small"></span><p class="muted small">Unticked languages keep their current voice (Ezinne, Amina, Sade or Ngozi).</p></form>` : ""}
+  </div>
+  <div class="card lms-form" style="margin-top:1.5rem"><h3>2. Make a narration</h3>
+    <form id="narrForm">
+      <label class="lms-label">Title<input name="title" maxlength="120" placeholder="e.g. TRCN CPD advert, Hausa, 60 s"></label>
+      <label class="lms-label">Voice<select name="voice">${NARRATORS.map(([k, v]) => `<option value="${k}" ${!cloned && k.startsWith("clone") ? "disabled" : ""}>${v}${!cloned && k.startsWith("clone") ? " (upload your voice first)" : ""}</option>`).join("")}</select></label>
+      <label class="lms-label">Script (up to 2,500 characters, about 2½ minutes)<textarea name="text" rows="8" maxlength="2500" required></textarea></label>
+      <button class="btn btn-primary">Make the audio</button> <span id="narrMsg" class="small"></span>
+    </form>
+    <div id="narrOut"></div>
+  </div>
+  <div class="card lms-form" style="margin-top:1.5rem"><h3>3. Your narrations and HeyGen videos</h3>
+    ${health.heygen ? "" : notice("To turn a narration into a video with your HeyGen avatar, add your HeyGen API key to the Worker as the secret <code>HEYGEN_API_KEY</code>. You can still download each narration and upload it in HeyGen by hand.", "warn")}
+    <label class="lms-label">HeyGen avatar ID<input id="avatarId" value="${D.esc(s.heygen_avatar_id || "")}" placeholder="from HeyGen: Avatars, open your avatar, copy its ID"></label>
+    <label class="lms-label">Video shape<select id="aspect"><option value="auto">Same as the avatar</option><option value="9:16">Portrait 9:16 (WhatsApp status, TikTok, Reels)</option><option value="16:9">Landscape 16:9 (YouTube, website)</option><option value="1:1">Square 1:1</option></select></label>
+    <div id="mediaList">${mediaRows(list.items, health.heygen)}</div>
+  </div>`;
+  D.$("#cloneForm").onsubmit = async e => {
+    e.preventDefault(); const b = e.target.querySelector("button"); busy(b, true, "Uploading…"); const msg = D.$("#cloneMsg");
+    try {
+      const r = await fetch(API() + "/admin/voice-clone", { method: "POST", headers: { Authorization: `Bearer ${tok()}` }, body: new FormData(e.target) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+      toast("✓ Your voice is ready"); return adminMedia(el);
+    } catch (err) { msg.textContent = err.message; }
+    busy(b, false, cloned ? "Replace my voice" : "Create my voice");
+  };
+  const uf = D.$("#useForm");
+  if (uf) uf.onsubmit = async e => { e.preventDefault(); const v = [...uf.querySelectorAll("input:checked")].map(x => x.value).join(","); try { await api("PUT", "/admin/settings", { clone_use: v }); D.$("#useMsg").textContent = "✓ Saved. Learners hear it after their next page load."; } catch (err) { D.$("#useMsg").textContent = err.message; } };
+  D.$("#narrForm").onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target), b = e.target.querySelector("button"); busy(b, true, "Recording… (up to a minute)");
+    try {
+      const r = await api("POST", "/admin/narrate", { title: f.get("title"), voice: f.get("voice"), text: f.get("text") });
+      D.$("#narrOut").innerHTML = `<p class="small">✓ About ${r.seconds} seconds. <a href="${D.esc(r.url)}" target="_blank" rel="noopener" download>Download MP3</a></p><audio controls src="${D.esc(r.url)}" style="width:100%"></audio>`;
+      const l = await api("GET", "/admin/media"); D.$("#mediaList").innerHTML = mediaRows(l.items, health.heygen); bindMedia();
+    } catch (err) { D.$("#narrMsg").textContent = err.message; }
+    busy(b, false, "Make the audio");
+  };
+  function bindMedia() {
+    el.querySelectorAll("[data-video]").forEach(b => b.onclick = async () => {
+      const row = b.closest("tr"), out = row.querySelector(".vstat"); busy(b, true, "Sending…");
+      try { const r = await api("POST", "/admin/heygen", { mediaId: b.dataset.video, avatarId: D.$("#avatarId").value.trim(), aspect: D.$("#aspect").value }); out.textContent = "Rendering in HeyGen…"; poll(r.videoId, out); }
+      catch (err) { out.textContent = err.message; }
+      busy(b, false, "Make video");
+    });
+    el.querySelectorAll("[data-poll]").forEach(x => poll(x.dataset.poll, x));
+  }
+  async function poll(id, out) {
+    for (let i = 0; i < 60; i++) {
+      try {
+        const r = await api("GET", `/admin/heygen/${encodeURIComponent(id)}`);
+        if (r.videoUrl) { out.innerHTML = `✅ <a href="${D.esc(r.videoUrl)}" target="_blank" rel="noopener">Open the video</a> (HeyGen's link expires after a while, so download it)`; return; }
+        if (/fail|error/i.test(r.status)) { out.textContent = `HeyGen: ${r.error || r.status}`; return; }
+        out.textContent = `Rendering in HeyGen… (${r.status})`;
+      } catch (err) { out.textContent = err.message; return; }
+      await new Promise(res => setTimeout(res, 15000));
+      if (!document.body.contains(out)) return;
+    }
+  }
+  bindMedia();
+}
+function mediaRows(items, heygen) {
+  if (!items?.length) return `<p class="muted small">No narrations yet.</p>`;
+  const base = API();
+  return `<table class="lms-table"><thead><tr><th>Narration</th><th>Voice</th><th>Audio</th><th>Video</th></tr></thead><tbody>${items.map(m => `<tr>
+    <td>${D.esc(m.title || "Narration")}<br><span class="muted small">${new Date(m.created_at).toLocaleString("en-GB")} · ${m.chars} characters</span></td>
+    <td class="small">${D.esc((NARRATORS.find(n => n[0] === m.voice) || [0, m.voice])[1])}</td>
+    <td><a class="small" href="${base}/media/${m.id}.mp3" target="_blank" rel="noopener" download>Download MP3</a></td>
+    <td>${heygen ? `<button class="btn btn-sm" data-video="${m.id}">Make video</button> ` : ""}<span class="vstat small" ${m.video_id ? `data-poll="${D.esc(m.video_id)}"` : ""}></span></td></tr>`).join("")}</tbody></table>`;
 }
 async function adminSettings(el) {
   const { settings: s } = await api("GET", "/admin/settings");
