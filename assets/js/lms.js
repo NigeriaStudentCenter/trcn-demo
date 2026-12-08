@@ -807,7 +807,7 @@ async function adminMedia(el) {
     <label class="small lms-check"><input type="checkbox" class="shape" value="16:9" checked> Landscape 16:9 (YouTube, Facebook, website)</label>
     <label class="small lms-check"><input type="checkbox" class="shape" value="9:16" checked> Portrait 9:16 (WhatsApp Status, TikTok, Reels, Shorts)</label>
     <p class="small" style="margin-top:.8rem"><b>Style</b></p>
-    <label class="small lms-check"><input type="radio" name="vkind" value="visuals" checked> <b>Advert with visuals</b>: HeyGen's Video Agent cuts between you and matching scenes, moving text and music. Your recorded voice is kept as the narration.</label>
+    <label class="small lms-check"><input type="radio" name="vkind" value="visuals" checked> <b>Advert with visuals</b>: two steps. HeyGen first records your avatar speaking the narration (exact lip-sync), then its Video Agent builds the advert around that footage with matching scenes, moving text and music. Takes longer and uses more credit. Keep this page open, or come back and reload it, so step 2 can start.</label>
     <label class="small lms-check"><input type="radio" name="vkind" value="presenter"> <b>Presenter only</b>: your avatar speaking the narration, lip-synced exactly. Cheaper and faster.</label>
     <div id="briefBox" style="margin-top:.8rem">
       <label class="lms-label">Scene directions for HeyGen <span class="muted small">(what to show, scene by scene, and the exact on-screen text)</span>
